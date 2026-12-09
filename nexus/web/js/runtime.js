@@ -62,7 +62,7 @@ export function start() {
     };
     worker.onerror = (e) => { emit({ t: "fatal", message: e.message || "worker failed to load" }); reject(new Error(e.message || "worker failed")); };
     const caps = [];
-    worker.postMessage({ t: "init", cfg: { edition: EDITION, pyBase: selfHosted ? base + "pyodide/" : PYODIDE_CDN, bundle: base + "py/", capabilities: caps } });
+    worker.postMessage({ t: "init", cfg: { edition: EDITION, pyBase: selfHosted ? base + "pyodide/" : PYODIDE_CDN, bundle: base + "py/", capabilities: caps, packed: document.documentElement.dataset.packed === "b64" } });
     if (EDITION === "claude") capability("sample").then((s) => { if (s) worker.postMessage({ t: "caps", caps: ["sample"] }); });
     const flush = () => { try { worker.postMessage({ t: "flush" }); } catch { /* closing */ } };
     addEventListener("pagehide", flush);
@@ -129,4 +129,18 @@ export async function desktopInstall() {
   const d = await capability("desktop");
   if (!d || !d.install) return null;
   try { return { state: await d.install.state(), request: () => d.install.request(), open: d.open ? () => d.open() : null }; } catch { return null; }
+}
+
+// Hosts that refuse binary files (claude.ai serves only listed types) get them as base64 inside JSON: the build
+// marks the page with data-packed="b64" and writes X.b64.json next to where X would be.
+export const decodeB64 = (b64) => { const s = atob(b64); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
+export async function fetchBinary(url) {
+  if (document.documentElement.dataset.packed === "b64") {
+    const r = await fetch(url + ".b64.json");
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    return decodeB64(await r.json()).buffer;
+  }
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.arrayBuffer();
 }

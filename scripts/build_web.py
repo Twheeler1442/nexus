@@ -12,6 +12,7 @@ folder holds no archives a host might refuse. Pure-Python wheels are read from -
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import shutil
@@ -128,6 +129,32 @@ def copy_pyodide(src: Path, out: Path) -> int:
     return n
 
 
+SERVED = {".html", ".css", ".js", ".mjs", ".wasm", ".json", ".txt", ".webmanifest", ".png", ".ico", ".svg", ".woff2", ".woff"}
+
+
+def pack_binaries(out: Path) -> list[str]:
+    """claude.ai serves only listed file types: other binaries become base64 inside JSON, other text becomes .txt."""
+    packed = []
+    for f in sorted(p for p in out.rglob("*") if p.is_file()):
+        if f.suffix in SERVED or f.name == ".nojekyll" or f.relative_to(out).parts[0] == "pyodide":
+            continue
+        raw = f.read_bytes()
+        try:
+            if b"\x00" in raw:
+                raise UnicodeDecodeError("utf-8", raw, 0, 1, "binary")
+            raw.decode("utf-8")
+            f.rename(f.with_name(f.name + ".txt"))  # licence texts and the like
+        except UnicodeDecodeError:
+            f.with_name(f.name + ".b64.json").write_text(json.dumps(base64.b64encode(f.read_bytes()).decode()))
+            f.unlink()
+            packed.append(str(f.relative_to(out)))
+    bundle_path = out / "py" / "nexus-py.json"
+    b = json.loads(bundle_path.read_text())
+    b["packed"] = [x.split("/", 1)[1] for x in packed if x.startswith("py/")]
+    bundle_path.write_text(json.dumps(b, separators=(",", ":")))
+    return packed
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--edition", choices=["web", "claude"], default="web")
@@ -168,6 +195,8 @@ def main() -> None:
         html = html.replace(", viewport-fit=cover", "").replace('<link rel="manifest" href="manifest.webmanifest">\n', "")
         for f in ("manifest.webmanifest", "icons/nexus.ico", "icons/icon-512.png", "icons/icon-192.png"):
             (out / f).unlink(missing_ok=True)
+        stats["packed"] = len(pack_binaries(out))
+        html = html.replace("<html", '<html data-packed="b64"', 1)
         html = html.replace("<head>", '<head>\n<link rel="artifact-thumbnail" href="thumb.png">', 1) if (out / "thumb.png").exists() else html
     (out / "index.html").write_text(html)
     (out / ".nojekyll").write_text("")

@@ -3,6 +3,7 @@
 // vertex points and the wireframe all move together. Expressions show interface state (listening, working, speaking),
 // not feelings.
 import * as THREE from "../vendor/three.module.min.js";
+import { fetchBinary } from "./runtime.js";
 
 const VERT = /* glsl */ `
 varying vec3 vN; varying vec3 vV; varying vec3 vW; varying vec3 vL;
@@ -57,7 +58,7 @@ const VISEME = (() => {
 export function viseme(ch) { return VISEME[(ch || " ").toLowerCase()] || [0, 0, 0]; }
 
 export async function loadFace(url) {
-  const buf = await (await fetch(url)).arrayBuffer();
+  const buf = await fetchBinary(url);
   const dv = new DataView(buf);
   const hl = dv.getUint32(4, true);
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl)));

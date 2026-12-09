@@ -2,6 +2,7 @@
 // Regions light only when an event maps to them (palette.regionsFor); nothing pulses on its own.
 import * as THREE from "../vendor/three.module.min.js";
 import { REGIONS, hexToRgb } from "./palette.js";
+import { fetchBinary } from "./runtime.js";
 
 const VERT = /* glsl */ `
 attribute float depth;
@@ -28,7 +29,7 @@ void main() {
   float crown = 1.0 - vDepth;
   float scan = 0.84 + 0.16 * smoothstep(0.30, 0.5, abs(fract(vW.y * 46.0 - uTime * 0.12) - 0.5));
   vec3 col = uBase * (0.16 + 0.62 * crown) * scan + uBase * fr * 0.85;
-  col += vGlow * (0.32 + 0.42 * crown);
+  col += vGlow * (0.2 + 0.28 * crown);
   // isolines of fold depth: engraves every gyrus and sulcus outline, like a contour map of the cortex
   float dd = vDepth * 9.0; float fw = max(fwidth(dd), 1e-4); float fd = min(fract(dd), 1.0 - fract(dd));
   float iso = (1.0 - smoothstep(0.0, fw * 1.4, fd)) * uDetail;
@@ -49,7 +50,7 @@ void main() {
   vec4 mv = viewMatrix * wp;
   float crown = 1.0 - depth;
   vCol = uBase * (0.35 + 0.65 * crown) + uRegCol[r] * a * 0.8;
-  vA = (0.07 + 0.2 * crown) * (0.55 + a * 1.1);
+  vA = (0.07 + 0.2 * crown) * (0.55 + a * 0.7);
   gl_PointSize = uSize * uPixel * (1.0 + a) / -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -70,7 +71,7 @@ const EXPLODE = {
 };
 
 export async function loadBrain(url) {
-  const buf = await (await fetch(url)).arrayBuffer();
+  const buf = await fetchBinary(url);
   const dv = new DataView(buf);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
   if (magic !== "NXBR") throw new Error("brain mesh: bad file");

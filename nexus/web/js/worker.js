@@ -33,6 +33,8 @@ async function fetchBytes(url, label) {
   return out;
 }
 
+function b64(s) { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+
 function syncfs(populate) {
   return new Promise((res, rej) => py.FS.syncfs(populate, (err) => (err ? rej(err) : res())));
 }
@@ -65,7 +67,11 @@ async function init(c) {
   }
   const data = "/lib/py/nexus/data/";
   py.FS.mkdirTree(data);
-  for (const f of bundle.data) py.FS.writeFile(data + f, await fetchBytes(cfg.bundle + f, f));
+  for (const f of bundle.data) {
+    const packed = cfg.packed && (bundle.packed || []).includes(f);
+    const bytes = packed ? b64(JSON.parse(new TextDecoder().decode(await fetchBytes(cfg.bundle + f + ".b64.json", f)))) : await fetchBytes(cfg.bundle + f, f);
+    py.FS.writeFile(data + f, bytes);
+  }
   progress("code", `${Object.keys(bundle.files).length} Python modules, ${bundle.data.length} data files`, 0.7);
 
   py.FS.mkdirTree("/nexus");
