@@ -1,17 +1,20 @@
-.PHONY: install demo serve test lint eval figures clean
+.PHONY: install serve try test lint assets doctor clean
 install:
-	pip install -e ".[dev,claude]"
-demo:            ## teach MNEMO 30 days of a simulated person, then open the interface
-	python -m mnemo demo --open
-serve:           ## your own mind, stored in ~/.mnemo
-	python -m mnemo serve --open
+	pip install -e ".[dev,keychain,metrics]"
+serve:           ## start NEXUS on http://127.0.0.1:7878 and open it
+	python -m nexus serve --open
+try:             ## same, with the labelled test fixture on, so everything runs before you add a key
+	python -m nexus serve --fixture --open
 test:
 	pytest -q
 lint:
 	ruff check .
-eval:            ## 12 held-out personas x 60 days, full system and 4 ablations
-	python -m eval.run_eval
-figures:
-	python -m eval.figures
+	for f in nexus/web/js/*.js nexus/web/js/ws/*.js; do cp $$f /tmp/nx_check.mjs && node --check /tmp/nx_check.mjs || exit 1; done
+assets:          ## rebuild the brain and face meshes from their licensed sources
+	pip install -e ".[assets]"
+	python scripts/build_brain_mesh.py
+	python scripts/build_face_mesh.py
+doctor:
+	python -m nexus doctor
 clean:
-	rm -rf demo_data reports_ci .pytest_cache .ruff_cache
+	rm -rf .pytest_cache .ruff_cache

@@ -1,80 +1,37 @@
-# Decision log
+# Decisions
 
-Each entry: what was decided, what else was on the table, and the evidence. "Dev personas" are simulator seeds 0-15, used while building. Every number in the README comes from fresh seeds 1000+ that were never used for tuning.
+Each entry: what was decided, why, and what it costs.
 
-### 1. Small online networks on CPU, not a fine-tuned LLM
-**Options:** fine-tune or LoRA an LLM on the user's messages; retrieval over an LLM only; small task networks that train on every message.
-**Chosen:** small networks (about 200k parameters in total after 60 days) that update in milliseconds on a laptop CPU.
-**Why:** "learns as you use it" has to mean the weights change on every message, on the user's machine, with an honest learning curve. LLM fine-tuning is batch, costly and opaque, and cannot unlearn exactly. Language quality is delegated to Claude when a key is present, while MNEMO's own networks still decide which reply you get.
+**Fork MNEMO into a new repository instead of rewriting it in place.** The specification changes the product's premise (no training, pretrained models only), so MNEMO stays a finished, separate project and NEXUS starts from its history. Reused: the rule extractor (now only a source of candidates), the local sentence encoder (now the vector half of hybrid search), the three.js vendor copy, the import idea (now a review queue). Removed: growth stages, the guessing game and its "Love it" and "Meh" buttons, network training, raising.
 
-### 2. Frozen word vectors as the encoder
-**Options:** a sentence-transformer (about 90 MB plus a model download), training embeddings from scratch, frozen word vectors.
-**Chosen:** 96-d PCA of spaCy's CC0 vectors, 15.8k words, 2.5 MB, SIF weighting, hashed character n-grams for unknown words.
-**Why:** installs with no download, encodes in microseconds, and keeps the learning in the parts that are supposed to learn. Cost: phrase meaning is coarse (see 6).
+**Plain HTTP adapters, no vendor SDKs.** Five SDKs would pin versions and hide the wire format; one `httpx` client and roughly 150 lines per protocol covers OpenAI and everything compatible with it, Anthropic and Gemini, and lets the tests replay recorded server-sent events byte for byte. Cost: new provider features need a few lines here rather than an SDK upgrade.
 
-### 3. Growth by spawning and widening, with function preserved
-**Options:** a fixed-size network; progressive networks (a new column per task); a mixture of experts that adds experts when inputs stop fitting.
-**Chosen:** a gated mixture of experts. Spawn clones the nearest expert and splits its gate mass; widen uses Net2WiderNet. Both leave the network's output unchanged at the moment of growth (unit tests check this).
-**Why:** growth that changes predictions at birth would show up as a loss spike every time it fires. Function-preserving growth makes "bigger" a pure gain in capacity.
+**Drop a rejected parameter once and retry.** Reasoning models refuse `temperature`, OpenAI renamed `max_tokens`, providers differ on penalties. Rather than a compatibility matrix that goes stale, an adapter that receives "unsupported parameter X" removes X, retries once and records it, so a saved parameter profile works across models and the Model lab shows what was dropped.
 
-### 4. Spawn trigger: unfamiliar and mispredicted, measured with prototypes
-**First version:** novelty as distance to each expert's mean input, more than 2.5 standard deviations above the running mean. **It never fired** on dev personas, even when the persona opened entirely new areas of life.
-**Why it failed (measured):** in 96 dimensions, almost every phrase is about equally far from a single mean vector; the first mention of something in a new area of life scored only modestly higher (median 0.59) than a first mention in a familiar area (0.43), against a spread of 0.23.
-**Fix:** 16 prototypes per expert (online k-means) and novelty as the distance to the nearest prototype, tracked on the clean input rather than the noise-augmented one; a spawn needs 4 inputs inside 40 that are both unfamiliar (more than 1 SD above the running distance) and surprising (loss above 1.5x the running mean). Candidates are held out of the old prototypes so they cannot be absorbed before the new expert exists.
-**Result:** spawns now happen when people open new areas of life (0 to 4 per learner on dev personas). Whether they help is measured, not assumed: see the "No growth" ablation in [EVALUATION.md](EVALUATION.md).
+**Never show private reasoning.** Anthropic thinking deltas and Gemini thought parts are skipped by the adapters; only answers are streamed, stored or shown. The interface visualizes orchestration events, which NEXUS observes directly, not model internals, which it cannot.
 
-### 5. Two memory systems for taste, weighted by track record
-**Observation on dev personas:** the network alone predicted taste in never-mentioned things worse than plain kNN on the same embeddings once people talked about several areas of life. A fixed 50/50 blend still trailed kNN.
-**Options:** drop the network for taste; a fixed blend; learn the blend per person.
-**Chosen:** complementary learning systems (a fast episodic store plus the slow network) with Hedge weights learned from each system's Brier score on first mentions, the only moments when both are genuinely predicting something unseen.
-**Why Brier, not log-loss:** the episodic store is confident and occasionally very wrong; log-loss buried it under a few misses even though it ranked better, and the blend got worse (0.66 AUC versus 0.76 for kNN on 8 dev personas). Brier is bounded and fixed that.
-**Honest consequence:** for taste, MNEMO mostly trusts its episodic memory and roughly matches kNN; the network adds little at 30 to 40 rated items. Reported as is.
+**SQLite for everything, with FTS5 and a small local embedding instead of a vector database.** One file is easy to back up, encrypt, restore, inspect and export. For one person's profile, memories and documents (thousands to tens of thousands of chunks), BM25 plus a 96-dimension embedding held in memory per type is fast and needs no service. pgvector or Qdrant can come later behind the same `SearchIndex` interface.
 
-### 6. Habits predict intent, not topic
-**First version:** predict the next message's topic cluster. The network lost to "same as the last message" because topics are many and sparse.
-**Chosen:** predict one of six intents (vent, joy, dislike, share, ask, chat), with a wide-and-deep network (a linear path over rhythm features learns fast) averaged with Dirichlet-smoothed counts by 3-hour block, weekend and previous intent.
-**Why:** intents are what a companion acts on (a "vent" morning needs a different reply than a "joy" evening), and they are dense enough to learn in a few hundred messages.
+**Capture proposes; you confirm.** The rule extractor is precise but narrow, and a model extractor would send every message to a provider a second time. Either way a person's profile should not change because a sentence matched a pattern, so the default capture mode proposes and the review queue decides. Contradictions become proposals that name the fact they would replace. Sensitive topics are not captured at all unless you opt in, and then they are local-only by default.
 
-### 7. The reward model only reranks; it never writes
-**Options:** generate replies from the reward signal (RL on the text); rerank a few candidates.
-**Chosen:** three candidates per message, ranked by a personal reward model over 16 content dimensions plus style features, with 15% exploration.
-**Why:** a few hundred thumbs ratings are enough to learn "short, no emoji, ask me questions", not enough to train a generator. Content dimensions were cut from 96 to 16 after the model memorized wording instead of learning style (pairwise accuracy rose from about 0.5 to 0.63-0.68 on dev personas).
+**Policy is code that runs before the request exists.** Asking a model not to repeat something is not a control. The context builder withholds items before the packet is assembled, logs the decision for every candidate, and the tests assert against the HTTP body that left.
 
-### 8. The memory ranker learns only from replies that used memory
-**First version:** every thumbs rating updated the ranker. Ratings mostly reflect style, so the ranker drifted from relevance and recall fell.
-**Chosen:** update only when the chosen reply leaned on a recalled memory, or answered a memory question.
+**Unknown prices are assumed expensive.** Discovered models often come without prices. Treating them as free would let a budget be exceeded silently; assuming a high price (configurable, default $15 in and $75 out per million tokens) means a budget can only be hit early, never late. Providers that report their own cost (Perplexity) are trusted for that call.
 
-### 9. Belief revision with explicit states instead of overwriting
-**Chosen:** every belief carries confidence, status (active, contested, superseded, retracted, erased) and a history. Explicit change ("anymore", "actually") supersedes; weak contradiction contests and waits.
-**Why:** self-correction has to be inspectable. The interface's "I changed my mind about" list is just this history.
+**A labelled test fixture instead of demo data.** The specification forbids simulated activity. The fixture is a provider that is plainly not a model: its answers begin "[Test fixture, not a model]", its events are flagged and drawn hollow, it is off by default, and it lets someone try routing, retrieval, privacy checks, budgets and the visuals without a key. It is also what the test suite uses.
 
-### 10. Forgetting is exact, by retraining
-**Options:** delete rows only (weights still remember); approximate unlearning (gradient ascent, influence functions); retrain from what remains.
-**Chosen:** erase the facts and every message mentioning the phrase, then rebuild every network by replaying the remaining history.
-**Why:** at this size a full rebuild takes seconds, so the guarantee can be exact rather than approximate. It will not stay that cheap at millions of messages; see [PRIVACY.md](PRIVACY.md).
+**The brain comes from the MNI ICBM 152 template, not FreeSurfer's fsaverage.** fsaverage's licence is listed as unknown in the distribution NEXUS could access; the ICBM 2009 templates carry a short permissive notice. The template is an average of 152 brains, so its folds are slightly smoother than one person's, but they are real anatomy at 1 mm. Deep structures are template isosurfaces inside anatomical boxes, labelled approximate; an atlas would be more exact but the common ones carry non-commercial terms.
 
-### 11. Simulated people as the test set
-**Options:** recruit users; label my own chats; simulate.
-**Chosen:** simulated personas with hidden ground truth (tastes over 80 items in 8 areas, stressors, facts, a daily rhythm, a writing style, a taste in replies), opinion flips late in the run, interests that open in chapters, and memory questions. Tuning on seeds 0-15, reporting on seeds 1000+.
-**Why:** it is the only way to score predictions on things a person never said and to know when a belief is wrong. **Limit:** the simulator's language is templated, so extraction is far easier than on real text. Real-user evaluation is the obvious next step.
+**The face comes from MediaPipe's canonical model.** It is Apache-2.0, anatomically proportioned and comes with landmark indices for eyes, lips and brows, which is what morph targets need. It is a face mask, so the back of the head is a labelled stylised shell.
 
-### 12. No build step for the interface
-**Chosen:** plain ES modules, three.js and the Sora font vendored, served by FastAPI.
-**Why:** `pip install` and run. Nothing to compile, no CDN at runtime, works offline.
+**Morphs blended on the CPU.** Seven targets over seven thousand vertices is about fifty thousand multiply-adds a frame. Doing it in JavaScript lets the surface, its points and the 468-vertex wireframe share one position buffer, and avoids custom shader chunks that break between three.js releases.
 
-### 13. Recall credit went to whatever ranked first (found by the first held-out run)
-**What the first held-out run (seeds 1000-1011) showed:** the learned memory ranker found the right memory in the top 3 for 0.80 of memory questions, while plain keyword overlap found it for 0.88. Learning was making it worse than a heuristic.
-**Cause:** when a question was answered correctly from a belief and you gave it a thumbs up, the ranker was rewarded for its own top-ranked memory, which was often not the one the answer came from. It was learning to like its own picks.
-**Fix:** credit only the memory a reply actually quoted; and when a question is answered from a belief, use the message that belief came from as the positive and the other recalled memories as negatives (self-supervised learning to rank). The evaluation now scores retrieval *before* the question is processed, so a probe can never be scored on what it just taught.
+**Vanilla ES modules, no build step.** The specification suggests React and React Three Fiber; nothing here needs a virtual DOM, and a buildless interface installs with `pip` alone and can be read file by file. Cost: hand-written DOM helpers (`ui.js`) instead of components.
 
-### 14. Your own questions crowded out your memories
-**Cause:** "what's my dog's name?" asked last week is the closest match to "what's my dog's name?" today, by embedding and by keywords, and it contains no answer.
-**Fix:** questions are kept as episodes (they still feed habits and topics) but are not recall candidates.
-**Protocol:** both fixes were developed on the dev seeds, and the reported results come from fresh seeds 2000-2011, run once. The first held-out run is kept in `reports_v1/` so the before and after can be checked.
+**The SQL console is read-only.** Typed editors keep version history, sources and permissions consistent; a free-form `UPDATE` would bypass them. The console uses a separate read-only connection with an authorizer that refuses writes, `ATTACH` and multiple statements, so the guarantee does not depend on parsing SQL.
 
-## v2: raise your own bot
+**Natural-language SQL sends table names only.** The model sees the schema, never rows, and the generated query is shown for review before it runs.
 
-* **Port the brain to JavaScript instead of calling the Python server from a hosted page.** "Anyone can do it" meant no install, so the whole learner runs in the browser. Manual backprop on small dense layers is fast enough at these sizes (4 to 15 ms per message) and keeps the page dependency-free.
-* **Stages are gated on what the bot has learned, not on time.** Messages, beliefs, ratings and guess accuracy unlock each stage; each stage unlocks the skills that depend on that evidence. The evaluation runs with stages off so the v1 numbers stay comparable.
-* **Storage writes only what changed.** The brain marks dirty records and `drain()` hands the store a list of upserts; a 2,000-message bot writes about 3 KB per message, the same as on day one. Records are bucketed into documents under the hosted database's per-document and per-artifact caps.
-* **Imported facts need a tick.** Text pasted from another assistant is previewed as a checklist and each accepted fact keeps its source, so a wrong claim from another bot can be traced and retracted.
+**Events never contain content.** Events are stored for replay and may be kept for months; message text and document text live in their own tables with their own deletion rules. A redaction filter drops any key that looks like a secret or carries text.
+
+**Bounded everything.** Council is at most 2N+1 calls with one critique round; collaboration at most six; agents at most five steps after approval; retries at most two; fallback at most three providers. Every mode is checked against the call cap before it starts.

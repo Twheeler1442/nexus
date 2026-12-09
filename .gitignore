@@ -8,12 +8,11 @@ dist/
 .venv/
 venv/
 .env
-# personal data: never commit a mind
-.mnemo/
-demo_data/
+# personal data: never commit a NEXUS home folder
+.nexus/
+nexus_home/
 *.sqlite
 *.db
-learners.pt
-reports_dev/
-reports_ci/
-mnemo/web/test/learn-results.json
+*.enc
+secrets.key
+api.token

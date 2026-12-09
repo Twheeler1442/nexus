@@ -1,0 +1,12 @@
+services:
+  nexus:
+    build: .
+    ports:
+      - "127.0.0.1:7878:7878"   # published on this computer only
+    volumes:
+      - nexus-data:/data
+    environment:
+      NEXUS_ALLOWED_HOSTS: "localhost,127.0.0.1"
+    restart: unless-stopped
+volumes:
+  nexus-data:

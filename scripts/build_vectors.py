@@ -6,8 +6,9 @@
 The source vectors are Explosion's CC0 vectors (OSCAR, Wikipedia, OpenSubtitles, WMT News) shipped in the MIT
 licensed en_core_web_md package: 20,000 distinct vectors shared by 684,830 strings. This keeps every lowercase word
 that English text actually uses (wordfreq Zipf >= 1.5), projects the 300 dimensions onto their top 96 principal
-components and stores everything as float16 in mnemo/data/vectors.npz (about 5 MB).
+components and stores everything as float16 in nexus/data/vectors.npz (about 5 MB).
 """
+
 from __future__ import annotations
 
 import re
@@ -17,7 +18,7 @@ import numpy as np
 import spacy
 from wordfreq import zipf_frequency
 
-OUT = Path(__file__).resolve().parent.parent / "mnemo" / "data" / "vectors.npz"
+OUT = Path(__file__).resolve().parent.parent / "nexus" / "data" / "vectors.npz"
 DIM = 96
 WORD = re.compile(r"^[a-z][a-z'\-]{0,23}$")
 
@@ -42,8 +43,7 @@ def main() -> None:
     Z = (X - mu) @ vt[:DIM].T
     Z /= np.linalg.norm(Z, axis=1, keepdims=True) + 1e-8
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(OUT, vectors=Z.astype(np.float16), rows=remap.astype(np.uint16),
-                        words=np.array("\n".join(words)), dim=DIM)
+    np.savez_compressed(OUT, vectors=Z.astype(np.float16), rows=remap.astype(np.uint16), words=np.array("\n".join(words)), dim=DIM)
     print(f"{len(words):,} words -> {len(used):,} vectors x {DIM} dims, {OUT.stat().st_size / 1e6:.1f} MB")
 
 

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NEXUS</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<div id="app" class="booting">
+  <header class="top">
+    <button class="brand" id="brand" title="Command center">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13.5"/><path d="M8 21 L13 11 L19 21 L24 11"/></svg>
+      <span id="assistant-name">NEXUS</span>
+    </button>
+    <div class="top-title" id="top-title">Command center</div>
+    <div class="top-meters">
+      <div class="meter" id="meter-budget" title="Spend today against your daily budget (estimated unless a provider reported the cost)">
+        <span class="meter-label">Today</span><span class="meter-val" id="budget-val">$0.00</span>
+        <span class="bar"><i id="budget-bar"></i></span>
+      </div>
+      <div class="meter" title="Usable models"><span class="meter-label">Models</span><span class="meter-val" id="models-val">0</span></div>
+      <div class="meter" id="meter-review" title="Characteristics waiting for your review"><span class="meter-label">Review</span><span class="meter-val" id="review-val">0</span></div>
+      <div class="conn" id="conn" title="Live event stream"><i></i><span>Connecting</span></div>
+    </div>
+  </header>
+
+  <nav class="nav" id="nav" aria-label="Workspaces">
+    <button data-ws="command" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg><span>Command</span></button>
+    <button data-ws="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5"/></svg><span>Profile</span><b class="badge" id="nav-review"></b></button>
+    <button data-ws="memory"><svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z"/><path d="M8 12h8M8 16h6"/></svg><span>Memory &amp; docs</span></button>
+    <button data-ws="research"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><span>Research</span></button>
+    <button data-ws="lab"><svg viewBox="0 0 24 24"><path d="M9 3v6l-5 9a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-5-9V3"/><path d="M8 3h8"/></svg><span>Model lab</span></button>
+    <button data-ws="agents"><svg viewBox="0 0 24 24"><rect x="5" y="7" width="14" height="11" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01"/></svg><span>Agents</span></button>
+    <button data-ws="database"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg><span>Database</span></button>
+    <button data-ws="events"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>Events &amp; traces</span></button>
+    <button data-ws="privacy"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg><span>Privacy</span></button>
+    <button data-ws="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Settings</span></button>
+    <div class="nav-status" id="nav-status"></div>
+  </nav>
+
+  <main class="center" id="center">
+    <section class="ws ws-command on" id="ws-command">
+      <div class="stage" id="stage">
+        <canvas id="gl" aria-label="Holographic view of NEXUS activity"></canvas>
+        <div class="labels" id="labels"></div>
+        <div class="view-bar" id="view-bar" role="toolbar" aria-label="View mode"></div>
+        <div class="replay-banner" id="replay-banner" hidden></div>
+        <div class="legend" id="legend"></div>
+        <div class="cam-ctl">
+          <button id="side-toggle" class="mobile-only" title="Task, inspector, events and approvals">Details</button>
+          <button id="cam-reset" title="Reset camera">Reset view</button>
+          <button id="cam-full" title="Immersive full screen">Immersive</button>
+        </div>
+        <div class="filters" id="filters"></div>
+        <aside class="transcript" id="transcript">
+          <div class="transcript-head">
+            <span id="conv-title">New conversation</span>
+            <span class="spacer"></span>
+            <button id="conv-list-btn" class="ghost" title="Conversations">History</button>
+            <button id="conv-new" class="ghost" title="Start a new conversation">New</button>
+            <button id="transcript-toggle" class="ghost" title="Hide transcript">Hide</button>
+          </div>
+          <div class="conv-list" id="conv-list" hidden></div>
+          <div class="log" id="log" aria-live="polite"></div>
+        </aside>
+        <button class="transcript-show" id="transcript-show" hidden>Show transcript</button>
+      </div>
+      <form class="composer" id="composer" autocomplete="off">
+        <div class="composer-row">
+          <label class="sel"><span>Mode</span><select id="mode"></select></label>
+          <label class="sel" id="model-wrap" hidden><span>Model</span><select id="model"></select></label>
+          <label class="sel" id="agent-wrap" hidden><span>Agent</span><select id="agent"></select></label>
+          <label class="sel" id="council-wrap" hidden><span>Members</span><select id="council" multiple size="1"></select></label>
+          <label class="tog" title="Private: nothing from this message is stored or captured"><input type="checkbox" id="private"><span>Private</span></label>
+          <label class="tog" title="Use your approved profile and memories as context"><input type="checkbox" id="use-memory" checked><span>Memory</span></label>
+          <span class="spacer"></span>
+          <span class="voice-state" id="voice-state" data-state="idle">Voice idle</span>
+        </div>
+        <div class="composer-main">
+          <div class="attach" id="attachments"></div>
+          <textarea id="msg" rows="1" placeholder="Ask, plan, research or tell NEXUS something to remember" aria-label="Message"></textarea>
+          <input type="file" id="file" hidden multiple>
+          <button type="button" class="icon" id="attach-btn" title="Attach a document"><svg viewBox="0 0 24 24"><path d="M20 12l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button>
+          <button type="button" class="icon" id="mic-btn" title="Talk (hold, or click to toggle)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <button type="submit" class="send" id="send-btn">Send</button>
+          <button type="button" class="stop" id="stop-btn" hidden>Stop</button>
+        </div>
+      </form>
+    </section>
+    <section class="ws" id="ws-profile"></section>
+    <section class="ws" id="ws-memory"></section>
+    <section class="ws" id="ws-research"></section>
+    <section class="ws" id="ws-lab"></section>
+    <section class="ws" id="ws-agents"></section>
+    <section class="ws" id="ws-database"></section>
+    <section class="ws" id="ws-events"></section>
+    <section class="ws" id="ws-privacy"></section>
+    <section class="ws" id="ws-settings"></section>
+  </main>
+
+  <aside class="side" id="side">
+    <div class="tabs" id="side-tabs" role="tablist">
+      <button data-tab="task" class="on">Task</button>
+      <button data-tab="node">Inspector</button>
+      <button data-tab="events">Events</button>
+      <button data-tab="jobs">Jobs<b class="badge" id="jobs-badge"></b></button>
+      <button data-tab="approvals">Approvals<b class="badge amber" id="appr-badge"></b></button>
+      <button data-tab="budget">Budget</button>
+    </div>
+    <div class="side-body" id="side-body">
+      <div class="pane on" id="pane-task"></div>
+      <div class="pane" id="pane-node"></div>
+      <div class="pane" id="pane-events"></div>
+      <div class="pane" id="pane-jobs"></div>
+      <div class="pane" id="pane-approvals"></div>
+      <div class="pane" id="pane-budget"></div>
+    </div>
+  </aside>
+  <div class="resizer" id="resize-left" data-side="left" aria-hidden="true"></div>
+  <div class="resizer" id="resize-right" data-side="right" aria-hidden="true"></div>
+
+  <div class="sheet" id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true"><button class="sheet-x" id="sheet-x" aria-label="Close">Close</button><div id="sheet-body"></div></div></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <div class="boot" id="boot"><div class="boot-mark">NEXUS</div><div class="boot-bar"><i id="boot-bar"></i></div><div class="boot-msg" id="boot-msg">Starting</div></div>
+</div>
+</body>
+</html>

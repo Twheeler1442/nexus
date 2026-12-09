@@ -9,26 +9,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: pip
-      - name: Install (CPU torch)
-        run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev]"
-      - name: Lint
-        run: ruff check .
-      - name: Tests
-        run: pytest -q
-      - name: Smoke eval (2 personas, 20 days, full system)
-        run: python -m eval.run_eval --personas 2 --days 20 --configs full --workers 1 --out reports_ci
-  browser-brain:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Unit tests
-        run: node --test mnemo/web/test/*.test.mjs
-      - name: Learns six held-out simulated people
-        run: node mnemo/web/test/learn.mjs
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint Python
+        run: ruff check .
+      - name: Check the interface scripts parse
+        run: for f in nexus/web/js/*.js nexus/web/js/ws/*.js; do cp $f /tmp/c.mjs && node --check /tmp/c.mjs; done
+      - name: Tests (providers against recorded wire formats; no keys or network needed)
+        run: pytest -q
+      - name: Doctor
+        run: NEXUS_HOME=/tmp/nexus-ci python -m nexus doctor

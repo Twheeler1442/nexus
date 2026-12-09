@@ -1,92 +1,107 @@
-# MNEMO
+# NEXUS
 
-**A personal neural network that grows as you use it.** It learns your tastes, habits, stressors, people and the way you write from ordinary conversation; keeps a memory whose beliefs revise themselves; corrects itself when you correct it; forgets exactly when you ask; and shows every step of its thinking on a holographic face. It runs on a laptop CPU, offline by default.
+**A personal intelligence environment that runs on your own computer.** Pretrained frontier models (GPT, Claude, Gemini, Perplexity and any OpenAI-compatible provider) supply the intelligence. NEXUS supplies the rest: one assistant identity across all of them, a profile of you in real tables you control, memory, documents, research with sources, routing, budgets, and a holographic command center that shows only what is actually happening.
 
-![MNEMO after a change of mind: hockey moved to "can't stand", the correction logged, the networks and their experts on the right](docs/img/hero.png)
+![NEXUS answering a question: the routed call, the context packet and every execution stage on the right, the holographic head with its anatomical brain lighting where the work happens](docs/img/hero.png)
 
-<p align="center"><img src="docs/img/trace.gif" width="520" alt="One message travelling through the eight stages around the face"></p>
+<p align="center"><img src="docs/img/trace.gif" width="604" alt="One request crossing the neural observatory: dots leave the orchestrator for the search index, profile and documents, then the model, and come back"></p>
 
-## Raise your own (v2)
-
-Every bot starts as a **Hatchling** that knows nothing about you and grows through Kid, Teen and Adult to **Sage** as you talk, rate replies and play its guessing game. Each stage unlocks real skills (recall, taste guesses, sentence completion, its own reply choice), gated on what it has actually learned, not on time.
-
-![The face growing from Hatchling to Adult](docs/img/growth.png)
-
-* **No install:** the whole brain also runs in the browser (`mnemo/web`, about 1,450 lines of dependency-free JavaScript that ports the Python design: growing mixture of experts with replay and EWC, Hedge between kNN and the network, belief revision, the graph). Open the hosted page, or publish your own copy with GitHub Pages (`.github/workflows/pages.yml`; Settings > Pages > Source: GitHub Actions).
-* **Where your data lives:** every message, belief, person, node, link, rating and guess is a row in real tables you can browse inside the app (Tables, Mind map). On claude.ai the tables live in the page's private per-person database; on GitHub Pages they live in IndexedDB in your browser; the Python app keeps them in SQLite under `~/.mnemo`. Download your whole brain as JSON at any time and load it anywhere.
-* **It does not slow down as it grows:** saves write only the records that changed (about 3 KB per message, flat), recall uses an inverted word index over a contiguous embedding matrix, and each network is capped. One bot run to 2,000 messages settles at about 14 ms per message once the networks hit their cap ([reports/browser_brain.json](reports/browser_brain.json)).
-* **Other chatbots can teach it:** the Import tab gives you a prompt to paste into ChatGPT, Gemini or any assistant that knows you. Paste the answer back, tick the facts you agree with, and each one is stored with its source so you can see what came from where.
-
-The browser brain is checked in CI on six held-out simulated people: taste AUC 0.777 (kNN 0.763, network alone 0.719), every belief correct after opinion flips, 69 of 69 memory questions answered.
+> Screenshots use the labelled **test fixture**, which stands in for a model when no key is set. Everything around it (routing, retrieval, privacy checks, budgets, events, the visuals) ran for real; fixture answers say so and fixture dots are drawn hollow.
 
 ## Try it
 
 ```bash
-pip install -e .             # Python 3.10+, CPU PyTorch is enough
-python -m mnemo demo --open  # teaches it 30 days of a simulated person (under a minute), then opens the interface
+pip install -e .                 # Python 3.10+; no GPU, no local models needed
+python -m nexus serve --fixture --open    # runs end to end before you add any key
 ```
 
-Your own mind, stored in `~/.mnemo`: `python -m mnemo serve --open`. Terminal only: `python -m mnemo chat`. Optional Claude replies: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`. Docker, Make targets and the 90-second demo script are in [docs/DEMO.md](docs/DEMO.md).
+Then open the **Model lab**, paste a key for any provider, press **Test connection** (it lists the provider's models for free, or makes one tiny billed call for Perplexity), and turn the fixture off. Data lives in `~/.nexus`. Docker: `docker compose up` (published on 127.0.0.1 only; `docker compose exec nexus nexus token` prints the API token). `make test`, `make lint`, `make assets` (rebuild the meshes), `python -m nexus doctor`.
 
 ## What it does
 
-| You | MNEMO | How |
+| Area | What you get | How it is kept honest |
 |---|---|---|
-| Talk about your day | Learns what you love, can't stand, what wears on you, who matters, where you live and work | Rule extractor (plus Claude if a key is set) feeding a SQLite belief store |
-| Mention something new | Predicts whether you'll like things you never mentioned | Two systems: episodic kNN and a growing mixture-of-experts network, trusted per person by track record (Hedge) |
-| Keep using it | Grows: spawns experts for unfamiliar inputs, widens layers that plateau, grows its vocabulary | Function-preserving neurogenesis and Net2WiderNet; replay plus EWC against forgetting |
-| Message at your usual times | Anticipates what kind of message is next (vent, joy, ask...) and your usual topics | Wide-and-deep habit network plus smoothed rhythm counts; online topic clustering |
-| Type | Suggests the rest of your sentence in your own words | A GRU language model of how you write |
-| Rate replies | Learns how you like to be answered | A personal reward model reranks candidate replies, with exploration |
-| Say "actually I don't like X anymore" | Supersedes the belief and relabels every training example about X | Belief revision with history; replay relabelling |
-| Say "no, that's wrong" | Penalizes the beliefs that led there; the reward model learns from it | Feedback on the reply's own record |
-| Say "forget X" | Erases it and rebuilds every network without it | Exact unlearning by replay of what remains |
+| **Models** | OpenAI, Anthropic, Gemini, Perplexity, OpenRouter, DeepSeek, Mistral, xAI, Ollama and any OpenAI-compatible endpoint, streamed through one adapter interface (plain HTTP, no vendor SDKs) | A provider shows "connected" only after a real test answered. Rejected parameters are dropped once and recorded |
+| **Modes** | Instant, intelligent routing, manual, collaborative (plan, parallel subtasks, synthesis), council (independent answers, one critique round, synthesis that keeps disagreements), deep research, agent (plan, approval, steps), side-by-side compare | Every mode has a fixed call budget checked before any money is spent; no unbounded model-to-model loops |
+| **Routing** | Each request is classified (code, web, review, documents, planning, long context, general) and every usable model scored on capability, measured reliability, cost, measured latency, the role you gave each provider and your own benchmark scores | The full score table is stored with the decision and shown in the Model lab preview |
+| **Profile** | Characteristics, people, places, goals and projects in a normalized schema with sources, version history, sensitivity, local-only flags and per-provider permission rules; a review queue; a knowledge graph | Nothing said in chat becomes a fact until you confirm it. Sensitive topics are not captured unless you opt in. A contradiction never overwrites a confirmed fact |
+| **Privacy** | Each call gets a minimal context packet; local-only items never reach a remote model, sensitive ones need an allow rule; "What was used for this answer?" lists everything considered, sent or withheld, and why | Enforced in code before the request is built; tests inspect the outgoing HTTP body to prove it |
+| **Memory and documents** | Memories you ask for, PDF, Word, Excel (every sheet), CSV, JSON, HTML and text with page, sheet range or section locators; spreadsheets become SQL tables; hybrid keyword and local-embedding search | Scanned pages are reported unread (no OCR configured), Excel formulas are read as cached values and the note says so |
+| **Research** | Perplexity finds sources, NEXUS stores each one and fetches a passage from the page itself (SSRF-guarded), then an analysis model answers with citations | Findings stay separate from model summaries; you verify, reject or add them to memory |
+| **Costs** | Per-task, daily and monthly budgets, call caps and a concurrency limit | Calls are priced before they run; unknown prices are assumed high, not free; every cost says whether it was reported or estimated |
+| **Interface** | Ten view modes, an inspector, trace replay, presets, voice with lip sync, reduced motion, a phone layout | Dots move only when an event reports a transfer; the legend states the scale and names the one decorative motion |
 
-Architecture and the growth rules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+## The holographic command center
 
-## Does it work?
+| | |
+|---|---|
+| ![Exploded anatomical brain with region labels](docs/img/exploded.png) | ![The face speaking](docs/img/face.png) |
+| **Brain**: real cortical folds, cerebellum and brainstem extracted from the MNI ICBM 152 average-brain template; deep structures segmented from the same template inside anatomical boxes. Regions light only when an event maps to them (planning in prefrontal, memory in hippocampus, language in temporal, data in parietal). | **Face**: Google's MediaPipe canonical face, opened at the eyes and mouth, subdivided to 7,000 vertices, with morph targets for jaw, lips, smile, blinks and brows. ElevenLabs character timings (or browser word timings) drive the visemes. Expressions show interface state, not feelings. |
+| ![Neural observatory](docs/img/observatory.png) | ![What was used for this answer](docs/img/context.png) |
+| **Observatory**: a cluster per module and provider, trunks between modules that talk, dots in the event's category colour travelling in the observed direction, count growing with the log of the payload. Click any cluster for its events, tokens, latency and cost. | **Context**: everything NEXUS considered for an answer. Here a sensitive health item was withheld because no rule allows it; local-only items are withheld from every remote provider. |
 
-Scored against 12 held-out simulated people with hidden ground truth (60 days, about 360 messages each), run once after the code was frozen. Intervals are 95% bootstrap over people. Full method, every configuration and the raw JSON: [docs/EVALUATION.md](docs/EVALUATION.md).
+Modes: Face, Head (transparent head with the brain inside), Brain, Split, Observatory, Cooperation, Diagnostic (section view, labels), Exploded, Knowledge graph, Immersive.
 
-| What | MNEMO | Best simple baseline |
-|---|---|---|
-| Next word, top 5, on fresh messages | **0.755** [0.715, 0.794] | 0.637, population model trained on other people |
-| Reply taste, pairwise accuracy | **0.677** [0.582, 0.759] | 0.5, chance |
-| Right memory in the top 3 | **0.982** [0.952, 1.000] | 0.875, the same ranker without learning; keyword overlap scores 1.000 on these templated questions |
-| Taste in things never mentioned, AUC | 0.772 [0.686, 0.850] | 0.777, kNN on the same embeddings (tie) |
-| Next message intent | 0.496 [0.452, 0.539] | 0.483, hour of day (tie); 0.407 Markov |
-| Beliefs correct after opinion flips | 100% | |
-| Stressors found | 36 of 36 | |
-| Memory questions answered | 137 of 137 | |
-| P(like) for something you turned against | 0.71 before, 0.38 ten messages after (24 flips) | |
+## Workspaces
 
-![Learning curve](docs/figures/learning_curve.png)
+| | |
+|---|---|
+| ![Profile record with source, permissions and history](docs/img/profile.png) | ![Database studio running SQL on an imported CSV](docs/img/database.png) |
+| ![Model lab](docs/img/lab.png) | ![Privacy dashboard](docs/img/privacy.png) |
 
-**What the ablations show.** Replay and EWC carry the habit model (intent accuracy falls 5.5 points without them). The learned memory ranker adds 11 points of recall. **Growth does not pay on these simulated people**: it fires where it should (new experts appear when people open new areas of life) and does no harm, but adds 21% parameters for no measurable accuracy, at 60 days and at 180. The networks here are data-limited, not capacity-limited. Making growth earn its keep (keep a new expert only if it lowers loss on its region; prune idle experts at sleep) is the next step.
+Command, Profile, Memory and documents, Research, Model lab, Agents, Database studio, Events and traces, Privacy, Settings. ![Phone layout](docs/img/mobile.png)
 
-**What did not work, and what changed because of it** (all in [docs/DECISIONS.md](docs/DECISIONS.md)): a spawn trigger that never fired, a taste network that lost to kNN until it learned when to defer to its episodic memory, a habit model that lost to "same as last time" until it predicted intent instead of topic, and a recall ranker that learned to like its own picks until credit went to the memory actually used.
+## Architecture
 
-## Privacy, security and cost
+```mermaid
+flowchart LR
+  UI[Interface<br/>three.js, vanilla ES modules] -- REST + token --> API[FastAPI]
+  API -- WebSocket: events + streamed text --> UI
+  API --> ORCH[Orchestrator<br/>modes, budgets, retries, fallback]
+  ORCH --> ROUTER[Router<br/>scored ranking]
+  ORCH --> CTX[Context builder<br/>policy before every call]
+  CTX --> IDX[(Hybrid index<br/>FTS5 + local embedding)]
+  CTX --> DB[(SQLite<br/>profile, memory, documents, research,<br/>calls, context usage, events)]
+  ORCH --> PROV[Provider adapters<br/>OpenAI, Anthropic, Gemini, Perplexity,<br/>OpenAI-compatible, Ollama, fixture]
+  PROV -- HTTPS --> CLOUD((Provider APIs))
+  ORCH --> BUS[Event bus] --> DB
+  SECRETS[(OS keychain or<br/>encrypted file)] --> PROV
+```
 
-Everything stays in one folder on your machine; with no API key there are no network calls at all. Forgetting is exact. Listening beyond localhost requires a token. Claude calls are capped per hour and fall back to the offline path on any error. Details and a failure analysis: [docs/PRIVACY.md](docs/PRIVACY.md).
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Why it is built this way: [docs/DECISIONS.md](docs/DECISIONS.md). Data protection: [docs/PRIVACY.md](docs/PRIVACY.md). A two-minute demo: [docs/DEMO.md](docs/DEMO.md).
+
+## Is it real?
+
+**64 tests**, all offline. Provider adapters are exercised against recorded wire formats (server-sent events with usage, thinking blocks, Gemini thought parts, Perplexity citations and reported cost, 401 and 429 errors, network failures), and the acceptance criteria from the specification are tests:
+
+| Acceptance criterion | Test |
+|---|---|
+| Local-only attributes are excluded from remote requests | `test_privacy.py::test_local_only_attribute_never_reaches_a_remote_provider` reads the outgoing request body |
+| Sensitive data needs explicit permission | `test_sensitive_needs_an_explicit_allow_for_that_provider` |
+| Characteristic persists after restart; linked to a project; provenance | `test_profile.py` (restart, context links with foreign keys, version history) |
+| Route a task; bounded collaboration | `test_orchestrator.py` (role-based routing with stored score table, fallback after retries, council makes exactly 7 calls, call cap blocks before spending) |
+| Cancellation, limits, error recovery | cancel mid-stream, per-task budget block, non-retryable fallback |
+| Live research with working sources | research run stores findings, fetches excerpts, cites them, records Perplexity's reported cost |
+| Import CSV and multi-sheet Excel, parse PDFs, export | `test_documents.py` (SQL over imported tables, cached Excel values noted, scanned page reported unread) and the export zip |
+| Approved workflow | agent plan waits for approval, then runs its steps |
+| Backup and restore | encrypted backup, restore test, restore with a safety copy |
+
+What needs your keys to verify: live calls to each provider, ElevenLabs speech and transcription. Everything else runs here. Full register: [docs/STATUS.md](docs/STATUS.md) (35 implemented, 2 partial, 1 not configured (OCR), 5 planned: code sandbox, workflow builder and integrations, evaluation datasets, more file formats, external databases).
 
 ## Repository
 
 ```
-mnemo/      the system: encoder, growing networks, learners, memory, extractor, responder, mind, raising (stages,
-            graph, guess game, importer), server
-mnemo/web/  the interface and the browser brain (brain.js, store.js, face.js), with node tests
-eval/       run_eval.py (personas x configurations), figures.py
-tests/      49 Python tests: function-preserving growth, replay, EWC, extraction, belief revision, retrieval,
-            exact forgetting, persistence, stages, graph, importer, API and token guard, self-check, offline mode
-reports/    eval.json and runs.json from the final run; long_horizon/; reports_v1/ is the first held-out run
-docs/       ARCHITECTURE, DECISIONS, EVALUATION, PRIVACY, DEMO, figures
+nexus/              the package: server, orchestrator, routing and budgets, providers/, context and memory, profile,
+                    documents, research, voice, events, ops (SQL console, backups, export, privacy), db and migrations
+nexus/web/          the interface: js/scene.js (view), brain.js, face.js, network.js, graph3d.js, command.js, voice.js, ws/ (workspaces)
+nexus/web/assets/   brain.bin (from MNI ICBM 152), face.bin (from MediaPipe), built by scripts/
+tests/              64 tests, recorded provider wire formats in conftest.py
+docs/               ARCHITECTURE, DECISIONS, PRIVACY, DEMO, STATUS
+third_party/        source face models and licence texts
 ```
 
-`make test`, `make eval`, `make figures`. CI runs lint, the Python tests and a small evaluation, plus the browser brain's 10 node tests and its six-person learning check, on every push. The evaluation above runs with stages off (`MindConfig(stages=False)`), so v2 reproduces the v1 numbers exactly.
+## History and limits
 
-![Mobile](docs/img/mobile.png)
+NEXUS grew out of MNEMO, a small neural network that learned a user from scratch (still in this repository's history and in its own repo). The specification changed the premise: the intelligence already exists, so NEXUS stopped training anything and became the environment around pretrained models. MNEMO's extractor and local encoder carried over, and `nexus migrate-mnemo` (or Profile > Capture > Import) brings a MNEMO bot's beliefs into the review queue.
 
-## Limits
-
-Evaluated on simulated people, whose templated language flatters the rule extractor; real-user numbers will be lower. Offline replies are templates (Claude writes them when a key is set; MNEMO still chooses). Models are CPU-sized by design. MIT licensed; third-party notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Limits: the candidate-fact extractor is rule-based (precise, not exhaustive); OCR, a code sandbox, the workflow builder and external database connectors are not built yet; Agent mode's steps are model calls without external tools; brain regions are a labelled visual metaphor for module activity, not a claim about how models compute. MIT licensed; third-party notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

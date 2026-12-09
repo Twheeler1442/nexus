@@ -1,0 +1,171 @@
+// Model laboratory: providers and keys, model catalogue and prices, parameter profiles, routing weights with a live
+// preview, and side-by-side comparison. Parameters and routing personalise behaviour; they never change model weights.
+import { confirm2, dot, field, fmt, guard, h, input, mount, select, table, tabs, toast } from "../ui.js";
+
+let ctx, tab = "providers", root;
+const api = () => ctx.api;
+
+export async function render(r, c) {
+  ctx = c; root = r;
+  const body = h("div", { class: "ws-body" });
+  mount(root, h("div", { class: "ws-head" }, h("div", {}, h("h2", {}, "Model laboratory"),
+    h("p", {}, "Connect pretrained models with your own keys, test them for real, set prices and parameters, tune routing and compare models on the same prompt. Keys go to the operating system keychain or an encrypted file, never to the database or the browser."))),
+  tabs([["providers", "Providers"], ["models", "Models and prices"], ["params", "Parameter profiles"], ["routing", "Routing"], ["compare", "Compare"]], tab, (k) => { tab = k; draw(body); }), body);
+  draw(body);
+}
+
+function draw(body) { return { providers, models, params, routing, compare }[tab](body); }
+
+async function providers(body) {
+  const list = await api().get("/api/providers");
+  const cards = list.map((p) => {
+    const key = input({ type: "password", placeholder: p.has_key ? `Key set (${p.key_hint})` : "Paste API key", autocomplete: "off", style: { flex: "1" } });
+    const out = h("div", { class: "note" });
+    const base = input({ value: p.base_url || "", placeholder: "https://…/v1", style: { flex: "1" } });
+    const models = p.models.filter((m) => m.enabled || m.model_id === p.default_model);
+    const def = select(models.map((m) => [m.model_id, m.model_id]), p.default_model || "");
+    def.onchange = () => guard(() => api().patch(`/api/providers/${p.provider_id}`, { default_model: def.value }), "Default model set");
+    const enabled = h("input", { type: "checkbox", checked: p.enabled ? "" : null });
+    enabled.onchange = async () => { await guard(() => api().patch(`/api/providers/${p.provider_id}`, { enabled: enabled.checked })); ctx.refresh().then(() => ctx.command && ctx.command.renderModes()); };
+    const test = async () => {
+      out.textContent = "Testing…";
+      const r = p.provider_id === "elevenlabs" ? await api().get("/api/voice/voices").then((v) => ({ ok: true, models: v.length, method: "listed voices" })).catch((e) => ({ ok: false, error: e.message }))
+        : await api().post(`/api/providers/${p.provider_id}/test`);
+      out.textContent = r.ok ? `Connected: ${r.models} ${p.provider_id === "elevenlabs" ? "voices" : "models"} found (${r.method}).` : `Failed: ${r.error}`;
+      out.style.color = r.ok ? "var(--green)" : "var(--red)";
+      await ctx.refresh();
+      ctx.view && ctx.view.setProviders(ctx.S.providers);
+      ctx.command && ctx.command.renderModes();
+      if (r.ok) setTimeout(() => providers(body), 1200);
+    };
+    const state = p.status === "connected" ? "connected" : p.status === "error" ? "error" : p.needs_key && !p.has_key ? "not_configured" : "untested";
+    return h("div", { class: "card" },
+      h("div", { class: "row" }, dot(state), h("b", { class: "grow" }, p.label), p.chat || p.provider_id === "elevenlabs" ? h("label", { class: "tog" }, enabled, "Enabled") : null),
+      h("p", {}, p.role),
+      p.provider_id === "fixture" ? h("p", { class: "note warn" }, "Not a model. It answers \"[Test fixture, not a model]\" so you can try routing, retrieval, budgets and the visuals without a key. Its events are drawn hollow.") : null,
+      p.needs_key ? h("div", { class: "row" }, key, h("button", { class: "btn", onclick: async () => { if (!key.value) return; await guard(() => api().put(`/api/providers/${p.provider_id}/key`, { key: key.value }), "Key saved securely"); key.value = ""; providers(body); ctx.refresh(); } }, "Save key"),
+        p.has_key ? confirm2(h("button", { class: "btn" }, "Remove"), "Remove key?", async () => { await guard(() => api().del(`/api/providers/${p.provider_id}/key`), "Key removed"); providers(body); ctx.refresh(); }) : null) : null,
+      ["custom", "ollama", "openrouter"].includes(p.kind) ? h("div", { class: "row" }, base, h("button", { class: "btn", onclick: () => guard(() => api().patch(`/api/providers/${p.provider_id}`, { base_url: base.value }), "Saved") }, "Set URL")) : null,
+      p.chat && models.length ? h("div", { class: "row" }, h("span", { class: "note" }, "Default model"), def) : null,
+      h("div", { class: "row" }, h("button", { class: "btn primary", onclick: test, disabled: p.needs_key && !p.has_key ? "" : null }, "Test connection"),
+        p.recent && p.recent.n ? h("span", { class: "note" }, `${p.recent.n} recent calls · ${Math.round((p.recent.ok || 0) * 100)}% ok · ${fmt.ms(p.recent.lat)}`) : null),
+      p.last_error ? h("p", { class: "note warn" }, p.last_error) : null, out);
+  });
+  mount(body, h("p", { class: "note" }, "A test lists the provider's models (free) where the provider has a model list; Perplexity has none, so its test is a one-token search billed at a fraction of a cent. Status comes only from real tests: nothing is shown as connected until it answered."),
+    h("div", { class: "cards" }, cards));
+}
+
+async function models(body) {
+  const list = (await api().get("/api/providers")).filter((p) => p.chat);
+  const pick = select(list.map((p) => [p.provider_id, p.label]), models.last || list[0].provider_id);
+  const out = h("div");
+  const fill = () => {
+    models.last = pick.value;
+    const p = list.find((x) => x.provider_id === pick.value);
+    mount(out, table(p.models, [["model_id", "Model", (m) => h("span", {}, m.model_id, m.model_id === p.default_model ? h("span", { class: "chip", style: { marginLeft: "6px" } }, "default") : null)],
+      ["enabled", "Use", (m) => { const c = h("input", { type: "checkbox", checked: m.enabled ? "" : null }); c.onchange = () => guard(() => api().patch(`/api/models/${p.provider_id}/${m.model_id}`, { enabled: c.checked }), "Saved"); return c; }],
+      ["capabilities", "Capabilities", (m) => { const i = input({ value: m.capabilities.join(", "), style: { width: "220px" } }); i.onchange = () => guard(() => api().patch(`/api/models/${p.provider_id}/${m.model_id}`, { capabilities: i.value.split(",").map((s) => s.trim()).filter(Boolean) }), "Saved"); return i; }],
+      ["input_per_mtok", "$ in / M", (m) => { const i = input({ type: "number", step: "0.01", min: 0, value: m.input_per_mtok ?? "", style: { width: "80px" } }); i.onchange = () => guard(() => api().patch(`/api/models/${p.provider_id}/${m.model_id}`, { input_per_mtok: parseFloat(i.value) }), "Price saved"); return i; }],
+      ["output_per_mtok", "$ out / M", (m) => { const i = input({ type: "number", step: "0.01", min: 0, value: m.output_per_mtok ?? "", style: { width: "80px" } }); i.onchange = () => guard(() => api().patch(`/api/models/${p.provider_id}/${m.model_id}`, { output_per_mtok: parseFloat(i.value) }), "Price saved"); return i; }],
+      ["price_source", "Price from", (m) => ({ catalog: "list price (verify)", user: "you", unknown: "unknown: budget assumes high" }[m.price_source])],
+      ["benchmark", "Your score", (m) => { const i = input({ type: "number", min: 0, max: 100, value: m.benchmark ?? "", style: { width: "70px" } }); i.onchange = () => guard(() => api().patch(`/api/models/${p.provider_id}/${m.model_id}`, { benchmark: parseFloat(i.value) }), "Saved"); return i; }]],
+    { empty: "No models yet. Test the connection to discover them." }));
+  };
+  pick.onchange = fill;
+  mount(body, h("p", { class: "note" }, "Capabilities drive routing (code, review, web, vision, long_context, reasoning, writing, fast, cheap, planning, documents). Prices are per million tokens; costs shown elsewhere are estimates from them unless a provider reports its own cost."),
+    h("div", { class: "row" }, pick), out);
+  fill();
+}
+
+async function params(body) {
+  const list = await api().get("/api/param-profiles");
+  const editor = h("div");
+  const edit = (p) => {
+    const v = p ? p.params : {};
+    const name = input({ value: p ? p.name : "New profile" });
+    const num = (k, step, min, max) => input({ type: "number", step, min, max, value: v[k] ?? "", placeholder: "provider default" });
+    const f = { temperature: num("temperature", 0.05, 0, 2), top_p: num("top_p", 0.05, 0, 1), top_k: num("top_k", 1, 1, 500), max_tokens: num("max_tokens", 50, 16, 64000), seed: num("seed", 1, 0, 2 ** 31),
+      frequency_penalty: num("frequency_penalty", 0.1, -2, 2), presence_penalty: num("presence_penalty", 0.1, -2, 2) };
+    const effort = select([["", "Provider default"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], v.reasoning_effort || "");
+    const isDef = h("input", { type: "checkbox", checked: p && p.is_default ? "" : null });
+    const collect = () => {
+      const out = {};
+      for (const [k, i] of Object.entries(f)) if (i.value !== "") out[k] = k === "max_tokens" || k === "seed" || k === "top_k" ? parseInt(i.value) : parseFloat(i.value);
+      if (effort.value) out.reasoning_effort = effort.value;
+      return { name: name.value, params: out, routing: p ? p.routing : {}, is_default: isDef.checked };
+    };
+    mount(editor, h("div", { class: "card" }, h("h3", {}, p ? `Edit ${p.name}` : "New profile"),
+      h("div", { class: "form" }, field("Name", name), ...Object.entries(f).map(([k, i]) => field(k.replace("_", " "), i)), field("Reasoning effort", effort), h("label", { class: "tog" }, isDef, "Use by default")),
+      h("p", { class: "note" }, "Only parameters a model supports are sent; if a model rejects one, NEXUS drops it once, retries and records which it dropped."),
+      h("div", { class: "row" }, h("button", { class: "btn primary", onclick: async () => {
+        await guard(() => (p ? api().patch(`/api/param-profiles/${p.profile_id}`, collect()) : api().post("/api/param-profiles", collect())), "Saved"); params(body);
+      } }, "Save"),
+      p ? h("button", { class: "btn", onclick: async () => { await guard(() => api().post(`/api/param-profiles/${p.profile_id}/duplicate`), "Duplicated"); params(body); } }, "Duplicate") : null,
+      p && !p.is_default ? confirm2(h("button", { class: "btn" }, "Delete"), "Sure?", async () => { await guard(() => api().del(`/api/param-profiles/${p.profile_id}`), "Deleted"); params(body); }) : null)));
+  };
+  mount(body, h("div", { class: "row" }, h("button", { class: "btn", onclick: () => edit(null) }, "New profile")),
+    table(list, [["name", "Profile", (p) => h("span", {}, p.name, p.is_default ? h("span", { class: "chip", style: { marginLeft: "6px" } }, "default") : null)],
+      ["params", "Parameters", (p) => Object.entries(p.params).map(([k, v]) => `${k} ${v}`).join(" · ") || "provider defaults"]], { onRow: edit }), editor);
+}
+
+async function routing(body) {
+  const s = await api().get("/api/settings");
+  const w = { ...s["routing.weights"] };
+  const prefs = { ...(s["routing.preferences"] || {}) };
+  const provs = (ctx.S.providers || []).filter((p) => p.chat);
+  const sliders = Object.keys(w).map((k) => {
+    const r = h("input", { type: "range", min: 0, max: 2, step: 0.1, value: w[k] });
+    const v = h("span", { class: "num" }, w[k]);
+    r.oninput = () => { w[k] = parseFloat(r.value); v.textContent = r.value; };
+    return h("label", { class: "f" }, h("span", {}, k, " ", v), r);
+  });
+  const kinds = ["general", "code", "review", "web", "documents", "planning", "synthesis", "vision", "long_context"];
+  const prefSel = kinds.map((k) => { const sel = select([["", "Specification default"], ...provs.map((p) => [p.provider_id, p.label])], (prefs[k] || [])[0] || ""); sel.onchange = () => { prefs[k] = sel.value ? [sel.value] : undefined; }; return field(k.replace("_", " "), sel); });
+  const q = input({ placeholder: "Type a request to see how it would be routed", style: { flex: "1" } });
+  const out = h("div");
+  const preview = async () => {
+    if (!q.value.trim()) return;
+    const r = await api().post("/api/route", { question: q.value });
+    mount(out, h("p", {}, `Classified as `, h("b", {}, r.kind), ` (${r.reasons.join(", ")}).`),
+      table(r.ranking, [["provider_id", "Provider"], ["model_id", "Model"], ["score", "Score", (c) => c.score.toFixed(3), "n"],
+        ...["capability", "reliability", "cost", "latency", "preference", "benchmark"].map((k) => [k, k, (c) => (c.parts[k] ?? 0).toFixed(2), "n"]), ["est", "Est. cost", (c) => fmt.usd(c.parts.est_usd), "n"]],
+      { empty: "No usable models. Connect a provider first." }));
+  };
+  q.onkeydown = (e) => { if (e.key === "Enter") preview(); };
+  mount(body, h("div", { class: "card" }, h("h3", {}, "Weights"), h("p", {}, "Each usable model is scored on these and the best one answers; the next ones are fallbacks. Reliability and latency are measured from your own recent calls."),
+    h("div", { class: "form" }, sliders),
+    h("h3", { style: { marginTop: "12px" } }, "Preferred provider per kind of request"), h("div", { class: "form" }, prefSel),
+    h("button", { class: "btn primary", onclick: async () => { await guard(() => api().patch("/api/settings", { "routing.weights": w, "routing.preferences": Object.fromEntries(Object.entries(prefs).filter(([, v]) => v)) }), "Routing saved"); preview(); } }, "Save routing")),
+  h("div", { class: "card" }, h("h3", {}, "Preview"), h("div", { class: "row" }, q, h("button", { class: "btn", onclick: preview }, "Rank models")), out));
+}
+
+async function compare(body) {
+  const usable = ctx.S.usable || [];
+  const boxes = usable.map((u) => { const c = h("input", { type: "checkbox", value: `${u.provider_id}/${u.model_id}` }); return [c, h("label", { class: "tog" }, c, `${u.provider_id} / ${u.model_id}`)]; });
+  const prompt = h("textarea", { class: "in", rows: 4, placeholder: "The same prompt goes to every selected model, with the same permitted context." });
+  const grid = h("div", { class: "compare" });
+  const run = async () => {
+    const targets = boxes.filter(([c]) => c.checked).map(([c]) => c.value);
+    if (targets.length < 2) return toast("Pick at least two models", true);
+    const cols = new Map(targets.map((t) => { const pre = h("pre", { class: "ans" }); const stats = h("div", { class: "note" }, "waiting"); const card = h("div", { class: "card" }, h("b", {}, t), stats, pre); return [t, { card, pre, stats }]; }));
+    mount(grid, [...cols.values()].map((c) => c.card));
+    const r = await guard(() => api().post("/api/chat", { text: prompt.value, mode: "compare", council: targets, private: true }));
+    const off = ctx.S.live.on((m) => {
+      if (m.task_id !== r.task_id) return;
+      if (m.kind === "delta") { const c = cols.get(m.label); if (c) { c.pre.textContent += m.text; c.stats.textContent = "streaming"; } }
+      if (m.kind === "done" && m.extra && m.extra.compare) {
+        for (const x of m.extra.compare) {
+          const c = cols.get(`${x.provider_id}/${x.model_id}`);
+          if (!c) continue;
+          c.stats.textContent = x.ok ? `${fmt.ms(x.latency_ms)} total · first token ${fmt.ms(x.ttft_ms)} · ${x.tokens_in}→${x.tokens_out} tokens (${x.tokens_source}) · ${fmt.usd(x.cost_usd)}${x.json_valid ? " · valid JSON" : ""}` : `Failed: ${x.error}`;
+          if (x.ok) c.pre.textContent = x.text;
+        }
+        off();
+      }
+      if (m.kind === "failed") { toast(m.error, true); off(); }
+    });
+  };
+  mount(body, h("div", { class: "card" }, h("h3", {}, "Compare models"), usable.length < 2 ? h("p", { class: "note warn" }, "Connect at least two models to compare.") : null,
+    h("div", { class: "row" }, boxes.map(([, l]) => l)), prompt, h("div", { class: "row", style: { marginTop: "8px" } }, h("button", { class: "btn primary", onclick: run }, "Run side by side"),
+      h("span", { class: "note" }, "Runs in a private task: nothing is stored in conversations or captured. Costs count against your budget."))), grid);
+}

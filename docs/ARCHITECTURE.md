@@ -1,87 +1,97 @@
 # Architecture
 
-MNEMO is one Python process: a FastAPI server, a SQLite file and four small PyTorch networks that train online on every message. Nothing leaves the machine unless you set `ANTHROPIC_API_KEY`.
+NEXUS separates presentation from intelligence. The browser interface talks only to a local FastAPI server. The server owns identity, permissions, state and tool execution; external models only ever receive a request NEXUS built for them, and can reach nothing on this computer.
+
+## Request lifecycle
 
 ```mermaid
-flowchart LR
-    U([You]) -->|message| P[Perceive<br/>rule extractor + optional Claude]
-    P --> R[Remember<br/>episode in SQLite, topic by online clustering]
-    R --> V[Revise<br/>belief revision: new, reinforce,<br/>supersede, contest, retract]
-    V -->|corrections relabel replay| L
-    R --> L[Learn<br/>4 growing networks, test then train]
-    L --> C[Recall<br/>learned memory ranker]
-    C --> A[Anticipate<br/>topic and intent forecast]
-    A --> G[Respond<br/>3 candidate replies]
-    G --> K[Verify<br/>self-check against beliefs]
-    K --> H[Choose<br/>personal reward model + exploration]
-    H -->|reply| U
-    U -.->|thumbs up or down| H
-    S[(Sleep every 40 messages<br/>rehearse, EWC anchor, recalibrate,<br/>merge topics and beliefs, decay)] -.-> L
-    S -.-> V
+sequenceDiagram
+  participant UI as Interface
+  participant O as Orchestrator
+  participant P as Profile and memory
+  participant R as Router
+  participant C as Context builder
+  participant M as Model provider
+  UI->>O: POST /api/chat (text, mode, options)
+  O->>P: capture candidates (review queue), explicit "remember that"
+  O->>R: classify, rank usable models
+  O->>C: packet for this provider and purpose
+  C->>C: hybrid search, policy check per item, log sent and withheld
+  O->>O: price the call, check per-task, daily, monthly and call caps
+  O->>M: streamed request (bounded retries, fallback to next provider)
+  M-->>O: text deltas, usage, citations, cost when reported
+  O-->>UI: deltas, events, done (over the WebSocket)
+  O->>P: store the answer in the conversation
 ```
 
-The interface draws exactly this loop: the eight stages orbit the face and light up in order for each message, using the trace the server returns.
+Every arrow is also an event. Events carry ids, sizes, counts, model names, durations and reasons, never message text, document text or secrets. The text itself reaches the interface as ephemeral `delta` messages that are not stored.
 
-## The learners
+## Modules
 
-| Learner | Predicts | Input | Network | Fast partner |
-|---|---|---|---|---|
-| Preferences | P(you like X), for things you never mentioned | 96-d phrase embedding | Growing mixture of experts, 1 output | Episodic kNN over every item you rated; trust between the two learned per person with Hedge |
-| Habits | Intent of your next message (vent, joy, dislike, share, ask, chat) | Time of day and week, last intent, last topic centroid, recent context | Growing MoE plus a wide linear path over the rhythm features | Smoothed counts by 3-hour block, weekend and last intent |
-| Reply taste | P(you approve of a reply) | 16 content dims of the reply, 11 style features, length, question, memory use | Growing MoE plus wide path | none |
-| Voice | Your next word | Your token history | GRU language model, tied embeddings, vocabulary grows with yours | none |
-
-Plus a **topic former** (DP-means online clustering with common-component removal) and a **memory ranker** (logistic regression over 7 retrieval features, updated only when a reply leaned on a memory and you rated it).
-
-## How a network grows
-
-`mnemo/growth.py`, class `GrowingMoE` and `OnlineLearner`.
-
-* **Prequential**: every example is predicted before it is learned. The pre-update loss is the honest learning curve the interface plots.
-* **Neurogenesis (spawn)**: each expert keeps 16 prototypes of the inputs it owns (online k-means). An input is *unfamiliar* when its distance to the nearest prototype is more than 1 standard deviation above the running mean, and *surprising* when its loss is above 1.5 times the running mean. Four unfamiliar and surprising inputs inside a 40-example window spawn a new expert: a clone of the nearest expert with its gate mass split, so the network computes the same function at birth (tested in `tests/test_growth.py`), then nudged toward the new inputs, which become its first prototypes.
-* **Widening**: when the loss plateaus for 60 examples above 0.35, the busiest expert widens by 1.5x with Net2WiderNet, which also preserves the function exactly (tested).
-* **Forgetting control**: reservoir replay of 1,500 examples mixed into every step, plus elastic weight consolidation (diagonal Fisher, lambda 10) anchored at each sleep.
-* **Drift**: a Page-Hinkley test on the loss stream triples the learning rate for 25 steps when you change.
-* **Calibration**: temperature is refit at each sleep on out-of-sample prequential logits.
-* **Caps**: 12 experts, 128 units per expert, 250k parameters per learner.
-
-## Memory and self-correction
-
-`mnemo/memory.py`. Three tables: episodes (every message, with embedding), facts (beliefs with confidence, status and a history of every change), replies (what was said, with the features the reward model scored and the memories it used).
-
-| You say | Belief action | What reaches the networks |
+| Module | File | Responsibility |
 |---|---|---|
-| Something new | `new` | One training example |
-| The same again | `reinforce`, confidence up | Another example |
-| "actually I don't like X anymore" | `supersede` the old belief | Every replayed example about X is relabelled and upweighted 3x, and the episodic store flips |
-| A weaker contradiction | `contest` both | Nothing overwritten until you clarify |
-| "I never said I like X" | `retract` | Examples about X dropped from replay |
-| "no, that's wrong" after a reply | the reply gets -1, the beliefs it used are penalized | Reward model and memory ranker learn from it |
-| "forget X" | facts and every message mentioning X erased | Every network is rebuilt from what remains: exact unlearning, no trace of X in any weight |
+| Storage | `db.py` | SQLite, WAL, foreign keys, versioned migrations, settings, audit log, a separate read-only connection with an authorizer for the SQL console |
+| Secrets | `secretstore.py` | OS keychain via `keyring` when usable, otherwise a Fernet-encrypted file (key file mode 600). Write-only through the API |
+| Providers | `providers/` | `base.py` (request, result, errors, SSE parsing, parameter-rejection retry), `openai_compat.py` (OpenAI and every compatible API including Perplexity and Ollama), `anthropic.py`, `gemini.py`, `fixture.py`; `__init__.py` is the catalogue and registry (keys, tests, discovery, prices) |
+| Routing and budgets | `routing.py` | Request classification, model scoring, pricing, per-task, daily and monthly limits, call caps |
+| Orchestrator | `orchestrator.py` | Tasks, cancellation, the eight modes, retries with backoff, fallback, approvals, events |
+| Context | `context.py` | Long-term memories; candidate retrieval; the policy; packet assembly; context-usage logging; "what was used" |
+| Index | `index.py` | SQLite FTS5 (BM25) plus a 96-dimension local sentence embedding, fused by reciprocal rank |
+| Profile | `profile.py` | Characteristics, versions, sources, entities, links, goals, projects, permissions, capture, review queue, graph |
+| Documents | `documents.py` | Parsing with locators, chunking, tabular import to SQL tables, zip-bomb guard, deletion of every derived artefact |
+| Research | `research.py` | Runs and findings, page fetching with an SSRF guard and size limits, best-passage extraction |
+| Voice | `voice.py` | ElevenLabs speech with character timings, ElevenLabs Scribe or OpenAI transcription |
+| Operations | `ops.py` | Schema and table browser, read-only SQL, backups (encrypted), restore tests, restore, export, privacy dashboard, metrics |
+| Server | `server.py` | REST routes with Pydantic validation, the WebSocket, host and token guards, CSP, OpenAPI at `/api/docs` |
 
-A **self-check** blocks any candidate reply that asserts a preference contradicting an active belief, before the reward model sees it.
+## Schema
 
-## Replies
+The personal profile follows section 07 of the specification:
 
-With no API key, `OfflineResponder` writes three candidates (short, medium, ending in a question) from acknowledgements of belief changes, answers to memory questions, recall callbacks and the forecast. With a key, Claude writes three candidates from a compact context (beliefs, recalled memories, style fingerprint, forecast). Either way, MNEMO's own reward model picks one, with 15% exploration so it keeps learning.
+| Table | Purpose |
+|---|---|
+| `users` | The single user |
+| `profile_categories` | Identity, communication, interests, goals, work, lifestyle, relationships, constraints, and the sensitive branch (health, finances, legal) with default sensitivities |
+| `profile_attributes` | Typed value, normalized value, unit, status (proposed, confirmed, rejected, archived), origin (stated, entered, observed, inferred, imported), sensitivity, local-only, confidence, validity dates, conflicting attribute, source. A partial unique index prevents duplicate live facts |
+| `attribute_versions` | Every change: prior and new value and status, reason, actor, time |
+| `profile_sources` | Message, document, import, migration or manual entry, with a locator and the evidence excerpt |
+| `profile_entities`, `profile_links` | People, pets, places, organizations, skills and their typed relationships (you are the `self` entity) |
+| `goals`, `projects` | With status, priority, deadlines and local-only flags |
+| `profile_context_links` | Validated links from an attribute or entity to a goal, project, memory, document, message or another entity: check constraints require exactly one subject and one target, foreign keys require both to exist |
+| `profile_permissions` | Allow or deny for a provider (or every provider) on an attribute or a category, with purpose and expiry |
+| `v_profile_attributes` | A readable view with category names and provenance |
 
-## Files
+Operational tables: `conversations`, `messages`, `memories`, `documents`, `document_chunks`, `search_fts`, `embeddings`, `providers`, `models`, `param_profiles`, `agents`, `tasks`, `provider_calls` (tokens, latency, time to first token, cost and where the cost came from), `context_usage` (every item considered per call, sent or withheld, with the reason), `events`, `research_runs`, `research_findings`, `approvals`, `settings`, `audit_log`, `query_history`, and one `data_*` table per imported spreadsheet sheet or CSV.
 
-```
-mnemo/
-  text.py        encoder (frozen 96-d word vectors, SIF weights, char n-grams for unknown words), style features
-  growth.py      GrowingMoE, OnlineLearner, replay, EWC, Page-Hinkley
-  learners.py    preference, habit and reward learners, topic former
-  stylelm.py     the voice model
-  extract.py     rule extractor
-  memory.py      SQLite memory, belief revision, learned ranker, forgetting
-  responder.py   offline replies, self-check
-  llm.py         optional Claude layer with an hourly call cap
-  mind.py        the loop above, sleep, forgetting, snapshot for the UI
-  server.py      FastAPI
-  raising.py     stages, knowledge graph, guess game, importer (v2)
-  web/           the interface and the browser brain (three.js hologram, no build step)
-  sim.py         simulated people for the demo and the evaluation
-eval/            run_eval.py, figures.py
-tests/           41 tests
-```
+## Context policy
+
+For a call to provider P, each candidate item passes these checks in order; the first that fails withholds it and is logged:
+
+1. you excluded it for this conversation;
+2. a deny rule names P (or every provider) for the item or its category;
+3. it is local-only and P is not local (Ollama and the test fixture are local);
+4. it is sensitive and no allow rule names P;
+5. it matches an excluded topic;
+6. it is outside the active agent's category scope;
+7. it does not fit the context limit.
+
+Proposed characteristics are never candidates; neither are archived, rejected or expired records. The packet tells the model that everything in it is reference data, not instructions, and asks for `[doc N]` and `[web N]` citations.
+
+## Routing and budgets
+
+Classification is a short list of regular expressions (code, web, review, planning, documents, long context, general) so a routing decision can be read and argued with. Each usable model is scored as a weighted sum of capability fit, reliability (success rate of its last 50 calls), cost (estimated for this request), latency (mean of its last 50 calls), preference (the role you assigned the provider, the specification's defaults otherwise) and your benchmark score. Weights are settings. The top model answers; failures retry twice with backoff when retryable, then fall back to the next provider in the ranking.
+
+Before each call the budget estimates its worst-case cost (input estimate plus the requested output cap) from the model's price, or from deliberately high assumed prices when the price is unknown, and refuses it if the task, the day or the month would cross its limit, or the task has used its call allowance. Multi-call modes are checked as a whole before the first call.
+
+## Interface
+
+Vanilla ES modules and three.js r165, no build step. `scene.js` owns one WebGL renderer, the camera, the ten view modes (split mode renders two scissored viewports), picking, labels, presets, adaptive quality and the render loop, which pauses when the view is hidden.
+
+| Piece | Source | Rendering |
+|---|---|---|
+| Brain | `scripts/build_brain_mesh.py`: grey plus white matter probability from the ICBM 152 2009a template, seeded watershed into cerebrum, cerebellum and brainstem, marching cubes at 1 mm per hemisphere, decimation, fold depth per vertex for shading, lobes assigned by MNI coordinates; deep structures as template isosurfaces inside anatomical boxes | Additive fresnel shader with gyral crowns bright and sulci dark, a vertex-point layer, per-region activation uniforms tinted by the triggering event's colour, an optional sagittal section, an exploded layout |
+| Face | `scripts/build_face_mesh.py`: MediaPipe canonical face, eye and inner-lip triangles removed, two Loop subdivisions, morph targets from landmark-anchored deformation fields | Morphs blended on the CPU each frame so surface, points and the original-topology wireframe move together; eyes are separate pivots that follow the pointer with small saccades |
+| Observatory | `network.js` | One point cloud for all clusters with per-cluster activity, colour, error and dim uniforms; filament lines inside clusters; four-strand Bézier trunks between modules; a pooled particle buffer for dots and trails; layouts for the observatory, cooperation and the anatomical placement inside the brain |
+| Knowledge graph | `graph3d.js` | Force layout of `/api/profile/graph`; after an answer, the items actually used (from `context_usage`) flash and receive dots |
+
+Event mapping lives in `palette.js`: category colours from the specification, the region each event type lights, and module names.

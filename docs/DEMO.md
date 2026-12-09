@@ -1,23 +1,20 @@
-# The 90-second demo
+# The two-minute demo
 
-v2 note: the demo bot is named Echo and reaches Adult after the simulated month; to show raising from scratch, open the page in a fresh browser and hatch a new bot.
+`python -m nexus serve --fixture --open` (no key needed; say that the answers come from the labelled test fixture) or, better, with one or two real providers connected in the Model lab.
 
-`python -m mnemo demo --open` teaches MNEMO 30 days of a simulated person (about 180 messages, under a minute on a laptop), then opens the interface with that mind loaded. Every step below works offline.
-
-| Time | Do | Point at | Say |
+| Time | Do | Show | Say |
 |---|---|---|---|
-| 0:00 | Nothing, let it idle | The face, the eight stages around it, the header | "This is a personal neural network. It has read about 180 messages from one person and has grown to about 170 thousand parameters. Everything runs on this laptop." |
-| 0:10 | Point to the left panel | Things you love, can't stand, what wears on you, people | "Everything here was learned from conversation. The underline is confidence." |
-| 0:20 | Type `ugh my landlord is ignoring me again` and send | The stages lighting up in order, the caption under the face | "Each message goes through perceive, remember, revise, learn, recall, anticipate, verify and choose. You're watching the real trace for this message." |
-| 0:35 | Point to the reply and the predicted approval on the thumbs | The right panel, "How you like replies" | "It wrote three candidate replies and its own reward model, trained on this person's thumbs, picked one." |
-| 0:45 | Type `actually I don't like hockey anymore` | The rose flash, the "I changed my mind about" list, hockey moving to can't stand | "Self-correction: the old belief is superseded, and every training example about hockey is relabelled, so the network unlearns it too." |
-| 1:00 | Start typing `i really` and pause | The grey ghost text | "That completion comes from a language model of how this person writes. Its vocabulary grows with theirs." Press Tab. |
-| 1:10 | Point to the brain panel | Expert blocks, parameter counts, falling error curves, "How I grew" | "Each block is an expert, each dot a hidden unit. When inputs stop fitting, it grows a new expert or widens one, without changing what it already computes." |
-| 1:20 | Type `forget about hockey` | The counts dropping, the profile updating | "And it can forget exactly: the messages are erased and every network is rebuilt without them." |
-| 1:30 | Stop | | "Evaluated on 12 held-out simulated people with confidence intervals and ablations. It's in the README." |
+| 0:00 | Leave the Head view idle | The face, the brain inside it, the dim clusters | "NEXUS doesn't train a model. GPT, Claude, Gemini and Perplexity are the intelligence; this is the environment around them, running on my machine." |
+| 0:10 | Type `I love trail running and my sister is Maya. Plan my week around my 9:15 standup.` | Dots leaving the orchestrator for the search index, profile and memory, then the model; the task panel filling in | "Every dot is a real event: routing, retrieval, the model call. Nothing moves unless something happened." |
+| 0:30 | Click "What was used?" | Sent and withheld items with reasons | "This is the exact context that went to the model. My health note was withheld because no rule allows it; local-only items never leave this computer." |
+| 0:45 | Open Profile > Review | The candidates from that message, with the sentence they came from | "It noticed two things about me, but nothing becomes a fact until I confirm it." Confirm one. |
+| 1:00 | Switch to Observatory, then Exploded | The module constellation; the brain's regions labelled | "Each module is a cluster; the brain regions are a labelled metaphor for which part is working." |
+| 1:15 | Model lab > Routing, type `debug this python stack trace` | The ranking table | "Routing is a score table I can read: capability, measured reliability, cost, latency, preference." |
+| 1:30 | Database > SQL console, `SELECT * FROM v_profile_attributes` | The real tables | "My profile is a normalized database with sources and history. This console is read-only." |
+| 1:45 | Privacy | Destinations, transfers, withheld counts, backups | "Where my data went, what was held back, and encrypted backups I can test before restoring." |
 
-## Recording it
+With keys: switch the mode to Council for a question people disagree on and point at the "Where the models disagreed" section; switch to Deep research and open the Research center to show sources with fetched excerpts next to the model's summary.
 
-* Browser at 1440x900, dark system theme, zoom 100%.
-* `python -m mnemo demo --data demo_data --days 30 --seed 3 --open` gives the same person every time.
-* With `ANTHROPIC_API_KEY` set, replies are written by Claude and still chosen by MNEMO; say so if you record that way.
+## Recording
+
+1440x900, Chrome, Head view, transcript visible. Set Settings > Appearance > Camera drift off for a steady shot.
