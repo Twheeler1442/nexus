@@ -15,7 +15,7 @@ export class HUD {
     this.S = S;
     this.buckets = new Map(); // second -> {n, err, cat}
     this.stream = [];          // [ms, chars]
-    this.last = null; this.ctx = null; this.st = null;
+    this.last = null; this.ctx = null; this.st = null; this.task = null;
     this.root = h("div", { class: "hud", "aria-hidden": "true" });
     this.ring = svg("svg", { class: "hud-ring" });
     this.ticks = [];
@@ -27,7 +27,7 @@ export class HUD {
     this.root.append(this.ring, this.cap, this.panel);
     stage.append(this.root);
     this.cells = {};
-    for (const [k, label] of [["run", "Runtime"], ["call", "Last call"], ["rate", "Stream"], ["ctx", "Context"], ["mind", "Profile"], ["spend", "Today"], ["evm", "Events"]]) {
+    for (const [k, label] of [["run", "Runtime"], ["call", "Last call"], ["task", "This task"], ["rate", "Stream"], ["ctx", "Context"], ["mind", "Profile"], ["spend", "Today"], ["evm", "Events"]]) {
       const v = h("b"), sub = h("i");
       this.cells[k] = { v, sub };
       this.panel.append(h("div", { class: "hud-cell" }, h("span", {}, label), v, sub));
@@ -43,6 +43,12 @@ export class HUD {
     if (m.type === "model.response") {
       const x = m.meta || {};
       this.last = { p: m.provider_id, model: m.model_id, ms: m.duration_ms, out: x.tokens_out, cost: x.cost_usd ?? x.cost, fixture: m.fixture };
+      // what this task has cost so far, call by call: which models, which tiers, how many tokens
+      if (!this.task || this.task.t !== m.trace_id) this.task = { t: m.trace_id, calls: 0, cost: 0, tokens: 0, models: new Map() };
+      const tk = this.task;
+      tk.calls++; tk.cost += x.cost_usd || 0; tk.tokens += (x.tokens_in || 0) + (x.tokens_out || 0);
+      tk.models.set(m.model_id, x.tier || "");
+    } else if (m.type === "budget.fallback") { this.fallback = { t: m.trace_id, to: m.model_id };
     } else if (m.type === "context.search") this.ctx = { cand: (m.meta || {}).candidates, held: this.ctx && this.ctx.t === m.trace_id ? this.ctx.held : 0, t: m.trace_id };
     else if (m.type === "context.withheld") { const r = (m.meta || {}).reasons; const n = Array.isArray(r) ? r.length : r && typeof r === "object" ? Object.values(r).reduce((a, b) => a + (Number(b) || 0), 0) : 1; this.ctx = { ...(this.ctx || {}), held: n, t: m.trace_id }; }
   }
@@ -99,6 +105,13 @@ export class HUD {
       c.call.v.textContent = `${this.last.p || "?"} / ${this.last.model || "?"}`;
       c.call.sub.textContent = `${fmt.ms(this.last.ms)}${this.last.out ? ` · ${this.last.out} tokens out` : ""}${this.last.fixture ? " · test fixture" : ""}`;
     } else { c.call.v.textContent = "none yet"; c.call.sub.textContent = ""; }
+    if (this.task) {
+      const tk = this.task;
+      c.task.v.textContent = `${fmt.usd(tk.cost, 4)} · ${tk.calls} call${tk.calls === 1 ? "" : "s"}`;
+      const names = [...tk.models.entries()].map(([mm, tier]) => `${mm}${tier ? ` (${tier})` : ""}`);
+      const fb = this.fallback && this.fallback.t === tk.t ? " · budget hit, switched to free" : "";
+      c.task.sub.textContent = `${fmt.n(tk.tokens)} tokens · ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}${fb}`;
+    } else { c.task.v.textContent = "none yet"; c.task.sub.textContent = "cost per model call, live"; }
     const t = performance.now();
     this.stream = this.stream.filter(([ms]) => t - ms < 3000);
     const chars = this.stream.reduce((a, [, n]) => a + n, 0);

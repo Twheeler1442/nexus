@@ -4,12 +4,13 @@ import { api } from "./api.js";
 import { CATEGORY_LABEL, COLORS, REGION_LABEL, category, moduleLabel } from "./palette.js";
 import { $, $$, clear, dot, fmt, guard, h, mount, sheet, toast } from "./ui.js";
 
-const MODE_LABEL = { instant: "Instant", auto: "Intelligent routing", manual: "Manual", collaborate: "Collaborative", council: "Council", research: "Deep research", agent: "Agent", learn: "Learn about me" };
+const MODE_LABEL = { instant: "Instant", auto: "Intelligent routing", manual: "Manual", collaborate: "Collaborative", council: "Council", debate: "Debate", research: "Deep research", agent: "Agent", learn: "Learn about me" };
 const MODE_HINT = {
   learn: "Ask the connection you pick what it knows about you. Only the question is sent; its answer becomes facts for you to confirm in Profile, Review. Your chat subscriptions with memory know you best. Leave the box empty for the standard question.",
   instant: "One fast, low-cost model answers directly.", auto: "NEXUS picks the best connected model for this request.", manual: "You pick the model.",
   collaborate: "A planner splits the work across models; a synthesizer combines it (up to 6 calls).",
   council: "Two or three models answer independently, critique each other once, then one synthesis keeps the disagreements (up to 7 calls).",
+  debate: "Two or three models answer, critique each other, then revise or defend their answers; the synthesis says who changed their mind (7 calls with two models).",
   research: "Perplexity searches; NEXUS stores sources and excerpts; an analysis model answers with citations.", agent: "An agent proposes a plan; nothing runs until you approve it.",
 };
 
@@ -89,7 +90,7 @@ export class Command {
       $("#model-wrap").hidden = !["auto", "instant", "manual", "learn"].includes(m);
       $("#msg").placeholder = m === "learn" ? "Optional: your own question. Empty sends the standard one (what do you know about me?)" : "Ask, plan, research or tell NEXUS something to remember";
       $("#agent-wrap").hidden = m !== "agent";
-      $("#council-wrap").hidden = m !== "council";
+      $("#council-wrap").hidden = !["council", "debate"].includes(m);
       sel.title = MODE_HINT[m];
       try { localStorage.setItem("nexus-chat-mode", m); } catch { /* fine */ }
     };
@@ -138,7 +139,7 @@ export class Command {
     if (picked && ["auto", "instant", "manual", "learn"].includes(mode)) { const [p, ...m] = picked.split("/"); body.mode = mode === "learn" ? "learn" : "manual"; body.provider_id = p; body.model_id = m.join("/"); }
     else if (mode === "manual") body.mode = "auto";  // Manual with Automatic picked: let routing choose
     if (mode === "agent") body.agent_id = $("#agent").value;
-    if (mode === "council") body.council = $$("#council option").filter((o) => o.selected).map((o) => o.value);
+    if (mode === "council" || mode === "debate") body.council = $$("#council option").filter((o) => o.selected).map((o) => o.value);
     if (body.private) body.history = this.privateHistory || [];
     ta.value = ""; ta.style.height = "auto";
     this.addUser(text || "Learn about me: what do you know about me?", body);
@@ -236,7 +237,7 @@ export class Command {
       let s = t.subTexts.get(m.call_id);
       if (!s) {
         const pre = h("div", { class: "body" });
-        const det = h("details", { class: "sub", open: t.mode === "council" && m.purpose === "council.answer" ? "" : null }, h("summary", {}, `${m.label || m.purpose} · ${m.provider_id}/${m.model_id}`), pre);
+        const det = h("details", { class: "sub", open: ["council", "debate"].includes(t.mode) && m.purpose === "council.answer" ? "" : null }, h("summary", {}, `${m.label || m.purpose} · ${m.provider_id}/${m.model_id}`), pre);
         t.subs.append(det);
         s = { pre, text: "" };
         t.subTexts.set(m.call_id, s);
@@ -412,6 +413,10 @@ export class Command {
         h("div", { class: "stat" }, h("span", {}, "Model calls"), h("b", {}, ev.filter((e) => e.type === "model.request").length)),
         h("div", { class: "stat" }, h("span", {}, "Slowest call"), h("b", {}, fmt.ms(lat))),
         h("div", { class: "stat" }, h("span", {}, "Elapsed"), h("b", {}, ev.length ? fmt.ms((ev[ev.length - 1].ts - ev[0].ts) * 1000) : "n/a"))),
+      resp.length ? [h("h4", {}, "Cost by call"), h("div", { class: "calls-list" }, resp.map((e) => h("div", {},
+        h("span", {}, h("b", {}, e.meta.label || e.meta.purpose || "call"), ` · ${e.model_id}${e.meta.tier ? ` · ${e.meta.tier}` : ""}`),
+        h("span", {}, `${fmt.n((e.meta.tokens_in || 0) + (e.meta.tokens_out || 0))} tok`), h("b", {}, fmt.usd(e.meta.cost_usd || 0)))))] : null,
+      ev.some((e) => e.type === "budget.fallback") ? h("p", { class: "note warn" }, "A budget limit was reached during this task, so NEXUS switched to a free or local model instead of stopping.") : null,
       h("h4", {}, "Execution stages"),
       h("div", { class: "stages" }, ev.map((e) => {
         const c = category(e);

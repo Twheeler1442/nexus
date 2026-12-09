@@ -386,6 +386,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "assistant.tone": "Direct, precise and warm. Short answers unless depth is asked for.",
     "assistant.instructions": "",
     "relay.timeout_min": 30,
+    "relay.dedicated_windows": False,
     "capture.mode": "review",  # off | review | auto_stated
     "capture.sensitive": False,
     "capture.excluded_topics": [],
@@ -397,7 +398,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "budget.max_concurrency": 3,
     "budget.assumed_in_per_mtok": 15.0,
     "budget.assumed_out_per_mtok": 75.0,
-    "routing.weights": {"capability": 1.0, "reliability": 0.6, "cost": 0.5, "latency": 0.3, "preference": 0.8, "benchmark": 0.4},
+    "routing.weights": {"capability": 1.0, "reliability": 0.6, "cost": 0.5, "latency": 0.3, "preference": 0.8, "benchmark": 0.4, "tier": 0.6},
+    "routing.prefer_free": False,
     "routing.version": 1,
     # your own order on top of the scores: {"all" or a kind of request: {"primary": "provider/model", "secondary": "provider/model"}}
     "routing.pins": {},

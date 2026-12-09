@@ -2,8 +2,9 @@
 
 The catalog seeds the providers the specification names. Nothing is enabled until the user adds a key (or, for the
 local test fixture and Ollama, turns it on) and a connection test passes. Model lists come from each provider's own
-model endpoint when it has one; the few seeded models carry list prices as of December 2026 and are labelled
-"catalog" so the interface can say they are estimates.
+model endpoint when it has one; the seeded models carry list prices checked on 9 December 2026 against the providers'
+pricing pages (standard tier, short prompts, no caching or batch discounts) and are labelled "catalog" so the interface
+can say they are estimates. A price you enter yourself always wins, and a refresh of the catalog never overwrites it.
 """
 
 from __future__ import annotations
@@ -31,14 +32,14 @@ CHAT_KINDS = {"relay", "claude_page", "openai", "anthropic", "gemini", "perplexi
 
 # provider_id, kind, label, base_url, is_local, role, default model
 CATALOG = [
-    ("openai", "openai", "OpenAI GPT", "https://api.openai.com/v1", 0, "General reasoning, planning, orchestration, synthesis", "gpt-5.5"),
+    ("openai", "openai", "OpenAI GPT", "https://api.openai.com/v1", 0, "General reasoning, planning, orchestration, synthesis", "gpt-6-sol"),
     ("anthropic", "anthropic", "Anthropic Claude", "https://api.anthropic.com/v1", 0, "Coding, technical analysis, documents, independent review", "claude-sonnet-5-5"),
     ("gemini", "gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", 0, "Multimodal and long-context tasks", "gemini-3.8-flash"),
     ("perplexity", "perplexity", "Perplexity", "https://api.perplexity.ai", 0, "Web research, source discovery and citations", "sonar-pro"),
     ("openrouter", "openrouter", "OpenRouter", "https://openrouter.ai/api/v1", 0, "Many hosted models through one key", None),
-    ("deepseek", "deepseek", "DeepSeek", "https://api.deepseek.com", 0, "Low-cost reasoning and code", "deepseek-chat"),
+    ("deepseek", "deepseek", "DeepSeek", "https://api.deepseek.com", 0, "Low-cost reasoning and code", "deepseek-v4-flash"),
     ("mistral", "mistral", "Mistral", "https://api.mistral.ai/v1", 0, "European-hosted general models", "mistral-large-latest"),
-    ("xai", "xai", "xAI Grok", "https://api.x.ai/v1", 0, "General models with current-events focus", None),
+    ("xai", "xai", "xAI Grok", "https://api.x.ai/v1", 0, "General models with current-events focus", "grok-4.7"),
     ("ollama", "ollama", "Ollama (local)", "http://127.0.0.1:11434/v1", 1, "Optional models on this computer; nothing leaves the machine", None),
     ("custom", "custom", "Custom OpenAI-compatible", "", 0, "Any endpoint that speaks the OpenAI chat protocol", None),
     ("fixture", "fixture", "Test fixture (not a model)", "", 1, "Exercises the pipeline without a key. Labelled everywhere.", "fixture-echo"),
@@ -50,13 +51,22 @@ CATALOG += [
 ]
 
 # provider_id, model_id, capabilities, input $/Mtok, output $/Mtok (None = unknown, the budget assumes a high price)
+# Checked 9 December 2026. Gemini 3.8 Flash is on introductory pricing until 31 December 2026; DeepSeek bills peak-hour
+# rates here (off-peak output is half). Haiku 5.5 is the price for prompts up to 100,000 tokens.
 MODEL_SEEDS = [
+    ("openai", "gpt-6-luna", ["fast", "cheap", "code", "writing", "long_context"], 0.10, 0.50),
+    ("openai", "gpt-6-sol", ["reasoning", "code", "writing", "vision", "long_context", "planning"], 2.00, 10.00),
+    ("openai", "gpt-6-astra", ["reasoning", "code", "review", "writing", "vision", "long_context", "planning"], 10.00, 50.00),
     ("openai", "gpt-5.5", ["reasoning", "code", "writing", "vision", "long_context", "planning"], 2.50, 15.00),
     ("openai", "gpt-5.4-mini", ["fast", "cheap", "code", "writing"], 0.75, 4.50),
+    ("anthropic", "claude-haiku-5-5", ["fast", "cheap", "code", "writing"], 0.10, 0.50),
     ("anthropic", "claude-sonnet-5-5", ["code", "review", "writing", "reasoning", "long_context", "vision", "documents"], 2.00, 10.00),
-    ("anthropic", "claude-opus-5-5", ["reasoning", "code", "review", "long_context", "documents"], None, None),
-    ("anthropic", "claude-haiku-5-5", ["fast", "cheap", "code", "writing"], None, None),
-    ("gemini", "gemini-3.8-flash", ["vision", "long_context", "fast", "reasoning", "documents"], None, None),
+    ("anthropic", "claude-opus-5-5", ["reasoning", "code", "review", "long_context", "documents"], 4.00, 20.00),
+    ("anthropic", "claude-fable-5-2", ["reasoning", "code", "review", "long_context", "documents"], None, None),
+    ("gemini", "gemini-3.8-flash", ["vision", "long_context", "fast", "reasoning", "documents"], 0.75, 3.75),
+    ("deepseek", "deepseek-v4-flash", ["fast", "cheap", "code", "reasoning"], 0.14, 1.32),
+    ("deepseek", "deepseek-v4-pro", ["reasoning", "code", "long_context"], 1.32, 3.96),
+    ("xai", "grok-4.7", ["reasoning", "code", "writing", "web"], 2.00, 6.00),
     ("perplexity", "sonar", ["web", "fast", "cheap"], 1.00, 1.00),
     ("perplexity", "sonar-pro", ["web", "research"], 3.00, 15.00),
     ("fixture", "fixture-echo", ["fixture"], 0.0, 0.0),
@@ -99,6 +109,14 @@ class Registry:
                     "INSERT OR IGNORE INTO models(provider_id, model_id, label, capabilities, input_per_mtok, output_per_mtok, price_source) VALUES (?,?,?,?,?,?,?)",
                     (pid, mid, mid, json.dumps(caps), pin, pout, "catalog" if pin is not None else "unknown"),
                 )
+                if pin is not None:  # a newer catalog price replaces an older one, never one you typed
+                    c.execute(
+                        "UPDATE models SET input_per_mtok = ?, output_per_mtok = ?, price_source = 'catalog' "
+                        "WHERE provider_id = ? AND model_id = ? AND price_source != 'user'",
+                        (pin, pout, pid, mid),
+                    )
+            for pid, old, new in (("openai", "gpt-5.5", "gpt-6-sol"), ("deepseek", "deepseek-chat", "deepseek-v4-flash")):
+                c.execute("UPDATE providers SET default_model = ? WHERE provider_id = ? AND default_model = ?", (new, pid, old))
 
     # --------------------------------------------------------------------------------------------------- lookups
     def row(self, pid: str) -> dict:

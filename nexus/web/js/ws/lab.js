@@ -13,11 +13,63 @@ export async function render(r, c) {
   const body = h("div", { class: "ws-body" });
   mount(root, h("div", { class: "ws-head" }, h("div", {}, h("h2", {}, "Model laboratory"),
     h("p", {}, `Connect pretrained models with your own keys, test them for real, set prices and parameters, tune routing and compare models on the same prompt. ${EDITION === "local" ? "Keys go to the operating system keychain or an encrypted file, never to the database or the browser." : "Keys stay in this browser, in a vault encrypted with your passphrase, never in the database or a backup."}`))),
-  tabs([["providers", "Providers"], ["models", "Models and prices"], ["params", "Parameter profiles"], ["routing", "Routing"], ["compare", "Compare"]], tab, (k) => { tab = k; draw(body); }), body);
+  tabs([["providers", "Providers"], ["models", "Models and prices"], ["costs", "Costs"], ["params", "Parameter profiles"], ["routing", "Routing"], ["compare", "Compare"]], tab, (k) => { tab = k; draw(body); }), body);
   draw(body);
 }
 
-function draw(body) { return { providers, models, params, routing, compare }[tab](body); }
+function draw(body) { return { providers, models, costs, params, routing, compare }[tab](body); }
+
+// the four intelligence tiers, from where a model runs and its list price per million output tokens
+const TIER_NAME = { local: "Local", light: "Light", advanced: "Advanced", frontier: "Frontier", chat: "Your chat" };
+const TIER_COLOR = { local: "var(--green)", light: "var(--cyan)", advanced: "#7aa2ff", frontier: "var(--amber)", chat: "#b48cff" };
+export function tierOf(p, m) {
+  // same rule as the server (routing.tier_of): place first, then a fast/cheap label, then the output price
+  if (p.is_local || ["ollama", "fixture"].includes(p.kind)) return "local";
+  if (["relay", "claude_page"].includes(p.kind)) return "chat";
+  const caps = m.capabilities || [], out = m.output_per_mtok;
+  if (caps.includes("fast") || caps.includes("cheap")) return out !== null && out !== undefined && out > 15 ? "advanced" : "light";
+  if (out === null || out === undefined) return "frontier";
+  if (!caps.length && out <= 4) return "light";
+  return out <= 15 ? "advanced" : "frontier";
+}
+const tierChip = (t) => h("span", { class: "chip", style: { borderColor: TIER_COLOR[t], color: TIER_COLOR[t] } }, TIER_NAME[t] || t);
+
+// every way an AI can take part, side by side: an API key, the chat you already pay for, a sign-in through OpenRouter,
+// or a model on this computer
+function connections(list, body) {
+  const by = Object.fromEntries(list.map((p) => [p.provider_id, p]));
+  const fams = [["ChatGPT", "openai", "chatgpt_web"], ["Claude", "anthropic", "claude_web"], ["Gemini", "gemini", "gemini_web"], ["Perplexity", "perplexity", "perplexity_web"],
+    ["Grok", "xai", "grok_web"], ["DeepSeek", "deepseek", "deepseek_web"], ["Mistral", "mistral", null]];
+  const jump = (pid) => () => { const el = document.getElementById(`prov-${pid}`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); } };
+  const na = () => h("span", { class: "note" }, "n/a");
+  const apiCell = (p) => !p ? na() : h("span", {}, dot(p.status === "connected" && p.enabled ? "connected" : p.has_key ? "untested" : "not_configured"),
+    h("button", { class: "linkish", onclick: jump(p.provider_id) }, p.status === "connected" && p.enabled ? "connected" : p.has_key ? "key set, test it" : "add key"));
+  const chatCell = (p) => {
+    if (!p) return na();
+    const c = h("input", { type: "checkbox", checked: p.enabled ? "" : null });
+    c.onchange = async () => { await guard(() => api().patch(`/api/providers/${p.provider_id}`, { enabled: c.checked }), c.checked ? `${p.label} on` : `${p.label} off`); await ctx.refresh(); ctx.command && ctx.command.renderModes(); };
+    return h("label", { class: "tog" }, c, p.enabled ? "on, no key" : "off");
+  };
+  const or = by.openrouter;
+  const orOn = or && or.has_key;
+  const orCell = () => h("span", {}, dot(orOn ? (or.status === "connected" ? "connected" : "untested") : "not_configured"), h("button", { class: "linkish", onclick: jump("openrouter") }, orOn ? "signed in" : "sign in"));
+  const ol = by.ollama;
+  const localCell = () => h("span", {}, dot(ol && ol.status === "connected" && ol.enabled ? "connected" : "untested"), h("button", { class: "linkish", onclick: jump("ollama") }, ol && ol.status === "connected" ? "Ollama connected" : "set up Ollama"));
+  const data = [...fams.map(([name, apiId, chatId]) => ({ name, api: by[apiId], chat: chatId && by[chatId], local: false })), { name: "Open models", api: null, chat: null, local: true }];
+  const grid = table(data, [["name", "AI", (r) => h("b", {}, r.name)], ["api", "API key", (r) => apiCell(r.api)], ["chat", "Your chat", (r) => chatCell(r.chat)],
+    ["or", "OpenRouter", () => orCell()], ["local", "Local", (r) => (r.local ? localCell() : na())]], { sortable: false });
+  grid.classList && grid.classList.add("conn-grid");
+  const S = ctx.S.settings || {};
+  const free = h("input", { type: "checkbox", checked: S["routing.prefer_free"] ? "" : null });
+  free.onchange = async () => { await guard(() => api().patch("/api/settings", { "routing.prefer_free": free.checked }), free.checked ? "Free and local models go first when they can do the job" : "Scores decide as usual"); ctx.refresh(); };
+  const ded = h("input", { type: "checkbox", checked: S["relay.dedicated_windows"] ? "" : null });
+  ded.onchange = async () => { await guard(() => api().patch("/api/settings", { "relay.dedicated_windows": ded.checked }), ded.checked ? "Each chat opens in its own window that keeps its sign-in" : "Chats open with your browser's sign-ins"); ctx.refresh(); };
+  return h("div", { class: "card wide" }, h("h3", {}, "How each AI connects"),
+    h("p", {}, "Pick a way per AI, or several. An API key gives full automatic use and is billed per token. Your chat uses the subscription you already have: no key and no per-token cost, but you paste each reply back. OpenRouter is one sign-in for many models. Local models run on this computer for free."),
+    grid,
+    h("div", { class: "row", style: { marginTop: "8px" } }, h("label", { class: "tog" }, free, "Prefer free and local models when they can do the job"),
+      EDITION === "local" ? h("label", { class: "tog" }, ded, "Open each chat in its own window that keeps its sign-in") : null));
+}
 
 function orConnect() {
   // OpenRouter's sign-in sends you back here with a one-time code, which the backend exchanges for a key
@@ -50,7 +102,7 @@ async function providers(body) {
       if (r.ok) setTimeout(() => providers(body), 1200);
     };
     const state = p.status === "connected" ? "connected" : p.status === "error" ? "error" : p.needs_key && !p.has_key ? "not_configured" : "untested";
-    return h("div", { class: "card" },
+    return h("div", { class: "card", id: `prov-${p.provider_id}` },
       h("div", { class: "row" }, dot(state), h("b", { class: "grow" }, p.label), p.chat || p.provider_id === "elevenlabs" ? h("label", { class: "tog" }, enabled, "Enabled") : null),
       h("p", {}, p.role),
       p.provider_id === "fixture" ? h("p", { class: "note warn" }, "Not a model. It answers \"[Test fixture, not a model]\" so you can try routing, retrieval, budgets and the visuals without a key. Its events are drawn hollow.") : null,
@@ -67,9 +119,9 @@ async function providers(body) {
   const relays = list.filter((p) => p.kind === "relay");
   const sessions = h("div", { class: "card wide" }, h("h3", {}, "Your chat subscriptions, no API keys"),
     h("p", {}, "ChatGPT, Claude, Gemini, Perplexity, Grok and DeepSeek can take part through the chats you are already signed into. Tick Enabled on the ones you use, then choose them in Manual or Council mode. NEXUS builds each message, including only the context your privacy rules allow, and waits while you paste it in and paste the reply back. It never types into or scrapes those sites: their terms forbid scripted use and accounts that do it get flagged."),
-    EDITION === "local" ? h("button", { class: "btn", onclick: async () => { const ids = relays.filter((p) => p.enabled).map((p) => p.provider_id); if (!ids.length) return toast("Enable a chat first", true); const r = await guard(() => api().post("/api/sessions/open", { provider_ids: ids })); if (r) toast(`Opened ${r.opened.join(", ")} beside NEXUS`); } }, "Open my enabled chats beside NEXUS")
+    EDITION === "local" ? h("button", { class: "btn", onclick: async () => { const ids = relays.filter((p) => p.enabled).map((p) => p.provider_id); if (!ids.length) return toast("Enable a chat first", true); const r = await guard(() => api().post("/api/sessions/open", { provider_ids: ids, dedicated: !!(ctx.S.settings || {})["relay.dedicated_windows"] })); if (r) toast(`Opened ${r.opened.join(", ")} beside NEXUS`); } }, "Open my enabled chats beside NEXUS")
       : h("p", { class: "note" }, "Each waiting request has a button that copies the message and opens that chat in a new tab."));
-  mount(body, vault, sessions, h("p", { class: "note" }, "A test lists the provider's models (free) where the provider has a model list; Perplexity has none, so its test is a one-token search billed at a fraction of a cent. Status comes only from real tests: nothing is shown as connected until it answered."),
+  mount(body, connections(list, body), vault, sessions, h("p", { class: "note" }, "A test lists the provider's models (free) where the provider has a model list; Perplexity has none, so its test is a one-token search billed at a fraction of a cent. Status comes only from real tests: nothing is shown as connected until it answered."),
     h("div", { class: "cards" }, cards));
 }
 
@@ -86,13 +138,64 @@ async function models(body) {
       ["input_per_mtok", "$ in / M", (m) => { const i = input({ type: "number", step: "0.01", min: 0, value: m.input_per_mtok ?? "", style: { width: "80px" } }); i.onchange = () => guard(() => api().patch(`/api/models/${p.provider_id}/${m.model_id}`, { input_per_mtok: parseFloat(i.value) }), "Price saved"); return i; }],
       ["output_per_mtok", "$ out / M", (m) => { const i = input({ type: "number", step: "0.01", min: 0, value: m.output_per_mtok ?? "", style: { width: "80px" } }); i.onchange = () => guard(() => api().patch(`/api/models/${p.provider_id}/${m.model_id}`, { output_per_mtok: parseFloat(i.value) }), "Price saved"); return i; }],
       ["price_source", "Price from", (m) => ({ catalog: "list price (verify)", user: "you", unknown: "unknown: budget assumes high" }[m.price_source])],
+      ["tier", "Tier", (m) => tierChip(tierOf(p, m))],
       ["benchmark", "Your score", (m) => { const i = input({ type: "number", min: 0, max: 100, value: m.benchmark ?? "", style: { width: "70px" } }); i.onchange = () => guard(() => api().patch(`/api/models/${p.provider_id}/${m.model_id}`, { benchmark: parseFloat(i.value) }), "Saved"); return i; }]],
     { empty: "No models yet. Test the connection to discover them." }));
   };
   pick.onchange = fill;
-  mount(body, h("p", { class: "note" }, "Capabilities drive routing (code, review, web, vision, long_context, reasoning, writing, fast, cheap, planning, documents). Prices are per million tokens; costs shown elsewhere are estimates from them unless a provider reports its own cost."),
+  mount(body, h("p", { class: "note" }, "Capabilities drive routing (code, review, web, vision, long_context, reasoning, writing, fast, cheap, planning, documents). Prices are per million tokens; costs shown elsewhere are estimates from them unless a provider reports its own cost. List prices were checked on 9 December 2026."),
+    h("p", { class: "note" }, "Tier: models marked fast or cheap are Light; the rest are Advanced up to $15 per million output tokens and Frontier above that or when the price is unknown (a model with no capabilities set counts as Light up to $4). Local models and your chats cost nothing per call. Edit capabilities or prices to move a model."),
     h("div", { class: "row" }, pick), out);
   fill();
+}
+
+// where the money goes, and what a month would cost: the same price table the budget uses
+async function costs(body) {
+  const r = await api().get("/api/costs?days=30");
+  const S = ctx.S.settings || {};
+  const pace = r.pace;
+  const over = pace.monthly_at_this_pace > pace.monthly_cap;
+  const tiers = r.tiers.filter((t) => t.calls);
+  const maxUsd = Math.max(0.000001, ...r.models.map((m) => m.usd));
+  const head = h("div", { class: "stat-grid wide" },
+    h("div", { class: "stat" }, h("span", {}, "This month"), h("b", {}, fmt.usd(pace.this_month)), h("em", {}, ` of ${fmt.usd(pace.monthly_cap)}`)),
+    h("div", { class: "stat" }, h("span", {}, "Last 7 days"), h("b", {}, fmt.usd(pace.last_7_days))),
+    h("div", { class: "stat" }, h("span", {}, "A month at this pace"), h("b", { style: { color: over ? "var(--amber)" : "" } }, fmt.usd(pace.monthly_at_this_pace))),
+    h("div", { class: "stat" }, h("span", {}, "Model calls, 30 days"), h("b", {}, fmt.n(r.models.reduce((s2, m) => s2 + m.calls, 0)))));
+  const tierBar = h("div", { class: "tierbar" }, tiers.map((t) => h("i", { title: `${TIER_NAME[t.tier]}: ${t.calls} calls, ${fmt.usd(t.usd)}`, style: { flex: `${Math.max(t.share, 0.02)}`, background: TIER_COLOR[t.tier] } })));
+  const tierRows = h("div", { class: "tierlegend" }, r.tiers.map((t) => h("div", {}, h("i", { style: { background: TIER_COLOR[t.tier] } }), h("b", {}, TIER_NAME[t.tier]), h("span", {}, `${Math.round(t.share * 100)}% of calls · ${fmt.usd(t.usd)}`), h("small", { class: "note" }, t.label.split(": ")[1] || ""))));
+  const byModel = table(r.models, [["model", "Model", (m) => h("span", {}, `${m.provider_id} / ${m.model_id}`, m.fixture ? h("span", { class: "chip", style: { marginLeft: "6px" } }, "test fixture") : null)],
+    ["tier", "Tier", (m) => tierChip(m.tier)], ["calls", "Calls", (m) => fmt.n(m.calls), "n"], ["tokens", "Tokens in / out", (m) => `${fmt.n(m.tokens_in)} / ${fmt.n(m.tokens_out)}`, "n"],
+    ["usd", "Cost", (m) => h("span", { class: "costcell" }, h("i", { style: { width: `${(m.usd / maxUsd) * 60}px` } }), fmt.usd(m.usd)), "n"]], { empty: "No model calls in the last 30 days." });
+  const byTask = table(r.tasks, [["title", "Task", (t) => t.title || t.mode], ["mode", "Mode"], ["calls", "Calls", (t) => t.calls, "n"],
+    ["tokens", "Tokens", (t) => fmt.n((t.tokens_in || 0) + (t.tokens_out || 0)), "n"], ["cost_usd", "Cost", (t) => fmt.usd(t.cost_usd), "n"]], { empty: "No tasks yet." });
+
+  // the calculator
+  const num = (v, max) => input({ type: "number", min: 0, max, value: v, style: { width: "100px" } });
+  const f = { prompts_per_day: num(200, 100000), input_tokens: num(2000, 2000000), output_tokens: num(1000, 500000), calls_per_prompt: num(1, 40) };
+  const out = h("div");
+  const calc = async () => {
+    const body2 = Object.fromEntries(Object.entries(f).map(([k, i]) => [k, Math.max(k === "calls_per_prompt" ? 1 : 0, parseInt(i.value || "0"))]));
+    const e = await api().post("/api/costs/estimate", body2);
+    const top = Math.max(0.01, ...e.models.map((m) => m.monthly));
+    mount(out, h("p", { class: "note" }, `${fmt.n(e.calls_per_month)} calls and ${fmt.n(e.tokens_per_month)} tokens a month. ${e.note}`),
+      table(e.models, [["model", "Model", (m) => h("span", {}, `${m.label} · ${m.model_id}`, m.connected ? h("span", { class: "chip", style: { marginLeft: "6px", color: "var(--green)" } }, "connected") : null)],
+        ["tier", "Tier", (m) => tierChip(m.tier)], ["price", "$ in / out per M", (m) => m.price_source === "none" ? "free" : `${m.input_per_mtok} / ${m.output_per_mtok}`, "n"],
+        ["per_call", "Per call", (m) => (m.per_call ? `$${m.per_call.toFixed(5)}` : "$0"), "n"],
+        ["monthly", "Per month", (m) => h("span", { class: "costcell" }, h("i", { style: { width: `${(m.monthly / top) * 80}px`, background: m.monthly > (S["budget.monthly_usd"] || 20) ? "var(--amber)" : "" } }), m.monthly ? `$${m.monthly.toFixed(2)}` : "$0"), "n"]]));
+  };
+  Object.values(f).forEach((i) => { i.onchange = calc; });
+  mount(body,
+    h("div", { class: "card wide" }, h("h3", {}, "Spending, last 30 days"), h("p", { class: "note" }, r.note), head,
+      h("h4", {}, "Calls by tier"), tiers.length ? tierBar : h("p", { class: "empty" }, "No calls yet."), tierRows,
+      h("h4", {}, "By model"), byModel, h("h4", {}, "Recent tasks"), byTask,
+      h("div", { class: "row", style: { marginTop: "8px" } }, h("button", { class: "btn", onclick: () => ctx.show("settings") }, "Change limits"),
+        h("span", { class: "note" }, `When a limit would be crossed, NEXUS switches to your free and local models instead of stopping${S["routing.prefer_free"] ? ", and it already tries them first" : ""}.`))),
+    h("div", { class: "card wide" }, h("h3", {}, "Monthly cost calculator"),
+      h("p", {}, "Describe how you would use it; every priced model is costed on the same price table the budget uses. Multi-model modes make several calls per prompt: Council makes 7, Debate 7 with two models, Collaborative up to 6."),
+      h("div", { class: "form" }, field("Prompts per day", f.prompts_per_day), field("Input tokens per call", f.input_tokens), field("Output tokens per call", f.output_tokens), field("Calls per prompt", f.calls_per_prompt)),
+      h("button", { class: "btn primary", onclick: calc }, "Estimate"), out));
+  calc();
 }
 
 async function params(body) {
@@ -128,7 +231,7 @@ async function params(body) {
 
 async function routing(body) {
   const s = await api().get("/api/settings");
-  const w = { ...s["routing.weights"] };
+  const w = { tier: 0.6, ...s["routing.weights"] };
   const prefs = { ...(s["routing.preferences"] || {}) };
   const provs = (ctx.S.providers || []).filter((p) => p.chat);
   const sliders = Object.keys(w).map((k) => {
@@ -144,9 +247,10 @@ async function routing(body) {
   const preview = async () => {
     if (!q.value.trim()) return;
     const r = await api().post("/api/route", { question: q.value });
-    mount(out, h("p", {}, `Classified as `, h("b", {}, r.kind), ` (${r.reasons.join(", ")}).`),
+    mount(out, h("p", {}, `Classified as `, h("b", {}, r.kind), ` (${r.reasons.join(", ")}). Wants the `, h("b", {}, TIER_NAME[r.tier.want]), ` tier: ${r.tier.reason}.`),
       table(r.ranking, [["provider_id", "Provider"], ["model_id", "Model"], ["score", "Score", (c) => c.score.toFixed(3), "n"],
-        ...["capability", "reliability", "cost", "latency", "preference", "benchmark"].map((k) => [k, k, (c) => (c.parts[k] ?? 0).toFixed(2), "n"]), ["est", "Est. cost", (c) => fmt.usd(c.parts.est_usd), "n"]],
+        ["model_tier", "Tier", (c) => tierChip(c.parts.model_tier)],
+        ...["capability", "reliability", "cost", "latency", "preference", "benchmark", "tier"].map((k) => [k, k === "tier" ? "tier fit" : k, (c) => (c.parts[k] ?? 0).toFixed(2), "n"]), ["est", "Est. cost", (c) => fmt.usd(c.parts.est_usd), "n"]],
       { empty: "No usable models. Connect a provider first." }));
   };
   q.onkeydown = (e) => { if (e.key === "Enter") preview(); };

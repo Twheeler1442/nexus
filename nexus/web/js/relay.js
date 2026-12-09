@@ -26,7 +26,7 @@ export class RelayDock {
   }
 
   open(r) {
-    if (EDITION === "local") return this.ctx.api.post("/api/sessions/open", { provider_ids: [r.provider_id] }).catch(() => window.open(r.url, "_blank", "noopener"));
+    if (EDITION === "local") return this.ctx.api.post("/api/sessions/open", { provider_ids: [r.provider_id], dedicated: !!(this.ctx.S.settings || {})["relay.dedicated_windows"] }).catch(() => window.open(r.url, "_blank", "noopener"));
     return null;
   }
 

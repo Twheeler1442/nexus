@@ -9,6 +9,8 @@ Modes (section 02):
                combines the results
   council      two or three models answer independently, each critiques the others once, then a synthesizer writes
                the answer and keeps the disagreements instead of voting them away
+  debate       council plus a rebuttal round: each model reads the critiques of its own answer and revises it or
+               defends it, then the synthesizer works from the revised answers and says who changed their mind
   research     a search model (Perplexity) finds sources, NEXUS stores the findings and fetches short excerpts, then an
                analysis model answers from them with citations
   agent        an agent plans up to five steps, waits for approval, then runs them in order with checkpoints
@@ -32,9 +34,9 @@ from .db import Database, new_id, now
 from .events import EventBus
 from .profile import Profile
 from .providers import ChatRequest, ChatResult, ProviderError, Registry
-from .routing import Budget, BudgetBlocked, Choice, Router, TaskBudget, classify
+from .routing import Budget, BudgetBlocked, Choice, Router, TaskBudget, classify, want_tier
 
-MODES = ["instant", "auto", "manual", "collaborate", "council", "research", "agent", "compare", "learn"]
+MODES = ["instant", "auto", "manual", "collaborate", "council", "debate", "research", "agent", "compare", "learn"]
 
 
 @dataclass
@@ -183,8 +185,8 @@ class Orchestrator:
             mode = run.opts.mode
             if mode == "research":
                 result = await self.research_mode(run)
-            elif mode == "council":
-                result = await self.council_mode(run)
+            elif mode in ("council", "debate"):
+                result = await self.council_mode(run, debate=mode == "debate")
             elif mode == "learn":
                 result = await self.learn_mode(run)
             elif mode == "collaborate":
@@ -513,6 +515,7 @@ class Orchestrator:
                 tokens_source=res.tokens_source,
                 cost_usd=cost,
                 cost_source=csrc,
+                tier=self.budget.tier(pid, mid),
                 ttft_ms=res.ttft_ms and round(res.ttft_ms),
                 finish=res.finish,
                 citations=len(res.citations),
@@ -528,7 +531,9 @@ class Orchestrator:
         return json.loads(prof["params"]) if prof else {}
 
     def _route(self, run: Run, kind: str, reasons: list[str], purpose: str, only: list[str] | None = None) -> list[Choice]:
-        ranked = self.router.rank(kind, request_chars=len(run.text) + 3000, only=only)
+        want, why = want_tier(kind, run.text)
+        ranked = self.router.rank(kind, request_chars=len(run.text) + 3000, only=only, want=want)
+        reasons = [*reasons, f"{want} tier: {why}"]
         if not ranked:
             raise ProviderError("not_configured", "No model is connected yet. Add a provider key in the Model Lab (or enable the labelled test fixture).")
         self.ev(
@@ -551,24 +556,50 @@ class Orchestrator:
     async def answer_with_fallback(
         self, run: Run, ranked: list[Choice], query: str, messages: list[dict], purpose: str, extra: str = "", label: str = "", stream: bool = True
     ) -> tuple[ChatResult, Choice, Packet]:
-        """Try the best model; on a non-retryable or exhausted failure, fall back to the next provider in the ranking."""
+        """Try the best model; on a failure, fall back to the next provider in the ranking. When a dollar budget would be
+        crossed, switch to the free and local models you have connected (Ollama, your chat sessions) instead of stopping."""
         tried: set[str] = set()
-        last: ProviderError | None = None
-        for ch in ranked:
+        last: Exception | None = None
+        queue = list(ranked)
+        free_mode = False
+        while queue:
+            ch = queue.pop(0)
             if ch.provider_id in tried:
                 continue
-            tried.add(ch.provider_id)
-            if len(tried) > 3:
+            if len(tried) >= (3 if not free_mode else 5):
                 break
+            tried.add(ch.provider_id)
             pk = self.packet(run, ch.provider_id, query, purpose, extra)
             try:
                 res = await self.call(run, ch, messages, pk, purpose, label=label, stream=stream)
                 return res, ch, pk
+            except BudgetBlocked as e:
+                if e.kind != "money" or free_mode:
+                    raise
+                free = [c for c in self.router.rank(ch.kind, request_chars=len(query) + 3000, free_only=True) if c.provider_id not in tried]
+                if not free:
+                    raise BudgetBlocked(
+                        f"{e}. No free or local model is connected to fall back to: turn on Ollama or a chat session in the Model lab, or raise the limit in Settings."
+                    ) from e
+                free_mode = True
+                last = e
+                queue = free
+                self.ev(
+                    run,
+                    "budget.fallback",
+                    "budget",
+                    f"provider:{free[0].provider_id}",
+                    status="waiting",
+                    provider_id=free[0].provider_id,
+                    model_id=free[0].model_id,
+                    after=ch.provider_id,
+                    reason=str(e)[:150],
+                )
             except ProviderError as e:
                 if e.kind in ("cancelled",):
                     raise
                 last = e
-                nxt = next((c for c in ranked if c.provider_id not in tried), None)
+                nxt = next((c for c in queue if c.provider_id not in tried), None)
                 if nxt:
                     self.ev(
                         run,
@@ -581,6 +612,8 @@ class Orchestrator:
                         after=ch.provider_id,
                         kind=e.kind,
                     )
+        if isinstance(last, BudgetBlocked):
+            raise last
         raise last or ProviderError("not_configured", "no model available")
 
     # ------------------------------------------------------------------------------------------------- single
@@ -632,20 +665,23 @@ class Orchestrator:
         return pk.citations + self._web_cites(res)
 
     # -------------------------------------------------------------------------------------------------- council
-    async def council_mode(self, run: Run) -> dict:
+    async def council_mode(self, run: Run, debate: bool = False) -> dict:
         kind, reasons = classify(run.text, self._doc_chars(run))
-        ranked = self._route(run, kind, reasons, "council", only=run.opts.council or None)
+        ranked = self._route(run, kind, reasons, "debate" if debate else "council", only=run.opts.council or None)
+        rounds = 1 if debate else min(1, int(self.db.setting("council.critique_rounds")))
+        per_member = 1 + rounds + (1 if debate else 0)
+        max_calls = run.budget.max_calls or int(self.db.setting("budget.max_calls_per_task"))
+        cap = min(int(self.db.setting("council.max_models")), max(2, (max_calls - 1) // per_member))
         members: list[Choice] = []
         for c in ranked:  # one model per provider: independence is the point
             if c.provider_id not in {m.provider_id for m in members}:
                 members.append(c)
-            if len(members) >= int(self.db.setting("council.max_models")):
+            if len(members) >= cap:
                 break
         if len({m.provider_id for m in members}) < 2:
-            raise ProviderError("not_configured", "Council mode needs at least two different providers connected.")
-        rounds = min(1, int(self.db.setting("council.critique_rounds")))
+            raise ProviderError("not_configured", f"{'Debate' if debate else 'Council'} mode needs at least two different providers connected.")
         n = len(members)
-        planned = n + (n if rounds else 0) + 1
+        planned = n * per_member + 1
         self._preflight(run, members, planned)
         self.ev(run, "council.convened", "orchestrator", "orchestrator", members=[f"{m.provider_id}/{m.model_id}" for m in members], planned_calls=planned)
         hist = self.history(run)
@@ -670,22 +706,46 @@ class Orchestrator:
                 return m, await self.call(run, m, [{"role": "user", "content": prompt}], pk, "council.critique", label=f"Critique {chr(65 + i)}")
 
             critiques = await asyncio.gather(*[crit(m, i) for i, m in enumerate(members)])
+        revisions: list[tuple[Choice, ChatResult]] = []
+        if debate and critiques:
+
+            async def rebut(m: Choice, i: int) -> tuple[Choice, ChatResult]:
+                against = "\n\n".join(f"Critique by {chr(65 + j)}:\n{r.text[:2000]}" for j, (_, r) in enumerate(critiques) if j != i)
+                prompt = (
+                    f"Question:\n{run.text}\n\nYour answer (Answer {chr(65 + i)}):\n{answers[i][1].text[:6000]}\n\n"
+                    f"The other models critiqued the answers:\n\n{against}\n\n"
+                    "Write your final answer. Where a critique is right, fix your answer and say what you changed. Where it is wrong, keep "
+                    "your position and say why in one or two sentences. Start with a line 'Changed:' or 'Held:' and keep it under 400 words."
+                )
+                pk = self.packet(run, m.provider_id, run.text, "debate.rebuttal", memory=False)
+                return m, await self.call(run, m, [{"role": "user", "content": prompt}], pk, "debate.rebuttal", label=f"Rebuttal {chr(65 + i)}")
+
+            revisions = await asyncio.gather(*[rebut(m, i) for i, m in enumerate(members)])
+            self.ev(run, "debate.rebutted", "orchestrator", "orchestrator", members=n)
         synth = self.router.rank("synthesis", only=[m.provider_id for m in members]) or [members[0]]
         # a member that answers by itself synthesises; a chat session (you pasting) only when every member is one
         synth.sort(key=lambda c: self.registry.row(c.provider_id)["kind"] == "relay")
         body = "\n\n".join(f"Answer {chr(65 + i)} ({m.provider_id}/{m.model_id}):\n{r.text[:6000]}" for i, (m, r) in enumerate(answers))
         if critiques:
             body += "\n\n" + "\n\n".join(f"Critique by {chr(65 + i)}:\n{r.text[:2000]}" for i, (m, r) in enumerate(critiques))
+        if revisions:
+            body += "\n\n" + "\n\n".join(f"Final position of {chr(65 + i)} after the critiques:\n{r.text[:4000]}" for i, (m, r) in enumerate(revisions))
+        debate_note = (
+            " Work from the final positions. Add a section 'Who changed their mind' (which model changed what after the critiques, and which held firm)."
+            if revisions
+            else ""
+        )
         prompt = (
             f"Question:\n{run.text}\n\n{body}\n\nWrite the final answer for the user. Use what the answers agree on, correct what the critiques show is "
             "wrong, and do not decide disputed points by majority. End with two short sections: 'Where the models disagreed' (each substantive "
-            "disagreement and who held which view, or 'No substantive disagreement') and 'Confidence' (what is uncertain and why)."
+            f"disagreement and who held which view, or 'No substantive disagreement') and 'Confidence' (what is uncertain and why).{debate_note}"
         )
         pk = self.packet(run, synth[0].provider_id, run.text, "council.synthesis")
         res = await self.call(run, synth[0], [{"role": "user", "content": prompt}], pk, "council.synthesis", label="Synthesis")
         extra = {
             "members": [{"provider_id": m.provider_id, "model_id": m.model_id, "answer": r.text} for m, r in answers],
             "critiques": [{"provider_id": m.provider_id, "text": r.text} for m, r in critiques],
+            "revisions": [{"provider_id": m.provider_id, "text": r.text} for m, r in revisions],
         }
         return {"text": res.text, "provider_id": synth[0].provider_id, "model_id": res.model or synth[0].model_id, "citations": pk.citations, "extra": extra}
 
@@ -693,7 +753,7 @@ class Orchestrator:
         s = self.db.settings("budget.")
         max_calls = run.budget.max_calls or s["budget.max_calls_per_task"]
         if planned_calls > max_calls:
-            raise BudgetBlocked(f"this mode needs {planned_calls} model calls; the per-task limit is {max_calls}")
+            raise BudgetBlocked(f"this mode needs {planned_calls} model calls; the per-task limit is {max_calls}", kind="calls")
         est = sum(self.budget.estimate(c.provider_id, c.model_id, len(run.text) * 3 + 6000, 1500) for c in choices) * (planned_calls / max(1, len(choices)))
         cap = run.budget.cap if run.budget.cap is not None else s["budget.per_task_usd"]
         if est > cap:

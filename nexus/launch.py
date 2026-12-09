@@ -49,12 +49,18 @@ def running(url: str) -> bool:
         return False
 
 
-def open_window(url: str) -> str:
+def open_window(url: str, profile: Path | None = None, size: str = "1440,900") -> str:
+    """profile: a folder of its own for this window, so a chat site stays signed in there between sessions and apart
+    from your everyday browser. You sign in yourself, once; NEXUS never sees or stores the password."""
     exe = find_browser()
     if exe:
+        args = [exe, f"--app={url}", f"--window-size={size}"]
+        if profile is not None:
+            profile.mkdir(parents=True, exist_ok=True)
+            args += [f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check"]
         try:
-            subprocess.Popen([exe, f"--app={url}", "--window-size=1440,900"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-            return f"app window ({Path(exe).stem})"
+            subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return f"app window ({Path(exe).stem}{', own sign-in' if profile else ''})"
         except OSError:
             pass
     webbrowser.open(url)

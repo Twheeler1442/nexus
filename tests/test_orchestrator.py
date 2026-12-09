@@ -65,7 +65,7 @@ def test_per_task_budget_blocks_before_spending(make):
 
 def test_unknown_prices_are_assumed_high_not_free(make):
     nx = make(keys=["anthropic"])
-    est = nx.budget.estimate("anthropic", "claude-opus-5-5", 4000, 1000)
+    est = nx.budget.estimate("anthropic", "claude-fable-5-2", 4000, 1000)  # no list price seeded
     assert est >= (1000 * 15 + 1000 * 75) / 1e6 * 0.99
 
 
@@ -98,7 +98,8 @@ def test_call_cap_blocks_modes_that_need_more_calls(make):
     nx = make(fixture=False, keys=["openai", "anthropic", "gemini"])
     nx.db.set_setting("budget.max_calls_per_task", 4)
     t = run(ask(nx, "question", mode="council"))
-    assert t["status"] == "blocked" and "7 model calls" in t["error"] and not t["calls"]
+    # the council shrinks to two models to fit the cap; even that (5 calls) is over 4, so nothing is spent
+    assert t["status"] == "blocked" and "5 model calls" in t["error"] and not t["calls"]
 
 
 def test_collaborate_plans_delegates_and_synthesizes(make):

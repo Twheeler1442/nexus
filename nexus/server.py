@@ -31,7 +31,7 @@ from .documents import Unsupported
 from .migrate import migrate
 from .orchestrator import MODES, Options
 from .providers.base import ProviderError
-from .routing import BudgetBlocked, classify
+from .routing import DEFAULT_WEIGHTS, TIER_LABEL, BudgetBlocked, classify, want_tier
 from .status import register
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -54,6 +54,8 @@ SETTINGS_SCHEMA: dict[str, type | tuple] = {
     "routing.weights": dict,
     "routing.preferences": dict,
     "routing.pins": dict,
+    "routing.prefer_free": bool,
+    "relay.dedicated_windows": bool,
     "council.max_models": int,
     "council.critique_rounds": int,
     "rag.chunk_chars": int,
@@ -88,6 +90,14 @@ LIMITS = {
 
 
 # ------------------------------------------------------------------------------------------------------ bodies
+class CostEstimateIn(BaseModel):
+    prompts_per_day: int = Field(default=50, ge=0, le=100000)
+    input_tokens: int = Field(default=2000, ge=0, le=2_000_000)
+    output_tokens: int = Field(default=1000, ge=0, le=500_000)
+    calls_per_prompt: int = Field(default=1, ge=1, le=40)
+    days: int = Field(default=30, ge=1, le=366)
+
+
 class ChatIn(BaseModel):
     text: str = Field(default="", max_length=60000)
     conversation_id: str | None = None
@@ -313,6 +323,7 @@ class RelayAnswerIn(BaseModel):
 
 class SessionsOpenIn(BaseModel):
     provider_ids: list[str] = Field(min_length=1, max_length=10)
+    dedicated: bool = False  # each chat in its own window that keeps its own sign-in (a browser session manager)
 
 
 class OAuthIn(BaseModel):
@@ -465,11 +476,13 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
     @app.post("/api/route")
     async def route_preview(body: QuestionIn):
         kind, reasons = classify(body.question)
-        ranked = nx.router.rank(kind, request_chars=len(body.question) + 3000)
+        want, why = want_tier(kind, body.question)
+        ranked = nx.router.rank(kind, request_chars=len(body.question) + 3000, want=want)
         return {
             "kind": kind,
             "reasons": reasons,
-            "weights": nx.db.setting("routing.weights"),
+            "tier": {"want": want, "reason": why, "label": TIER_LABEL[want]},
+            "weights": {**DEFAULT_WEIGHTS, **(nx.db.setting("routing.weights") or {})},
             "ranking": [{"provider_id": c.provider_id, "model_id": c.model_id, "score": c.score, "parts": c.parts} for c in ranked],
         }
 
@@ -585,9 +598,10 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
         for pid in body.provider_ids:
             row = nx.db.one("SELECT label, base_url FROM providers WHERE provider_id = ? AND kind = 'relay'", (pid,))
             if row and str(row["base_url"]).startswith("https://"):
-                open_window(row["base_url"])
-                opened.append(row["label"])
-        return {"opened": opened}
+                profile = nx.paths.home / "sessions" / pid if body.dedicated else None
+                how = open_window(row["base_url"], profile=profile, size="1100,900")
+                opened.append({"label": row["label"], "how": how})
+        return {"opened": [o["label"] for o in opened], "windows": opened, "dedicated": body.dedicated}
 
     @app.post("/api/providers/openrouter/oauth")
     async def openrouter_oauth(body: OAuthIn):
@@ -705,6 +719,14 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
     @app.get("/api/budget")
     async def budget():
         return nx.budget.status()
+
+    @app.get("/api/costs")
+    async def costs(days: int = 30):
+        return nx.budget.report(max(1, min(days, 365)))
+
+    @app.post("/api/costs/estimate")
+    async def costs_estimate(body: CostEstimateIn):
+        return nx.budget.estimate_monthly(body.prompts_per_day, body.input_tokens, body.output_tokens, body.calls_per_prompt, body.days)
 
     # -------------------------------------------------------------------------------------------- settings
     @app.get("/api/settings")
