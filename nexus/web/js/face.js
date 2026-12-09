@@ -21,7 +21,11 @@ void main() {
   float facing = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
   vec3 col = uColor * (0.10 + 0.35 * facing) * scan + uColor * fr * 1.1;
   col = mix(col, uAccent * (0.4 + fr), uAccentAmt * 0.35);
-  gl_FragColor = vec4(col, (0.05 + 0.55 * fr + 0.10 * facing) * uOpacity);
+  // depth contours: a topographic map of the face, front to back
+  float dz = vL.z * 34.0; float fw = max(fwidth(dz), 1e-4); float fd = min(fract(dz), 1.0 - fract(dz));
+  float iso = (1.0 - smoothstep(0.0, fw * 1.3, fd)) * smoothstep(0.05, 0.5, facing);
+  col += uColor * iso * 0.42;
+  gl_FragColor = vec4(col, (0.05 + 0.55 * fr + 0.10 * facing + iso * 0.10) * uOpacity);
 }`;
 const PVERT = /* glsl */ `
 uniform float uSize; uniform float uPixel; uniform float uTime;

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import httpx
@@ -69,6 +70,7 @@ class Nexus:
     def __init__(self, home: str | Path | None = None, *, secret_backend: str | None = None, client: httpx.AsyncClient | None = None, host: str = "127.0.0.1"):
         self.paths = Paths(Path(home) if home else default_home()).ensure()
         self.host = host
+        self.edition = os.environ.get("NEXUS_EDITION", "local")  # local | web | claude
         self.db = Database(self.paths.db)
         self.secrets = SecretStore(self.paths.home, backend=secret_backend)
         self.bus = EventBus(self.db)

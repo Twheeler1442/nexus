@@ -4,10 +4,16 @@ import { Command } from "./command.js";
 import { MODES, PRESETS, View } from "./scene.js";
 import { $, $$, fmt, h, toast } from "./ui.js";
 import { Voice } from "./voice.js";
+import { badge, welcome } from "./editions.js";
+import { HUD } from "./hud.js";
+import { EDITION, IN_BROWSER, info as runtimeInfo, onRuntime, start as startRuntime } from "./runtime.js";
 
 const S = { state: null, providers: [], usable: [], agents: [], settings: {}, events: [], prefs: {} };
 window.NEXUS = S;
-const boot = (p, msg) => { $("#boot-bar").style.width = `${Math.round(p * 100)}%`; if (msg) $("#boot-msg").textContent = msg; };
+const T0 = performance.now();
+// The boot sequence is a real log: every line is a step that just finished, with its time since the page opened.
+const blog = (msg) => { const l = $("#boot-log"); if (l && msg) { l.append(h("li", {}, h("span", { class: "t" }, `${((performance.now() - T0) / 1000).toFixed(2)} s`), h("span", {}, msg))); while (l.children.length > 11) l.firstChild.remove(); } };
+const boot = (p, msg, log = true) => { if (p !== null) $("#boot-bar").style.width = `${Math.round(p * 100)}%`; if (msg) { $("#boot-msg").textContent = msg; if (log) blog(msg); } };
 
 async function refreshState() {
   const st = await api.get("/api/state");
@@ -27,6 +33,7 @@ async function refreshState() {
   $("#meter-budget").title = `Spent today ${fmt.usd(b.spent)} of ${fmt.usd(b.cap)} (estimated from tokens and list prices unless a provider reported the cost)`;
   $("#models-val").textContent = new Set(st.usable.map((u) => u.provider_id)).size ? `${st.usable.length}` : "0";
   $("#review-val").textContent = st.review;
+  if (S.hud) S.hud.setState(st);
   $("#meter-review").classList.toggle("has", st.review > 0);
   $("#nav-review").textContent = st.review || "";
   $("#appr-badge").textContent = st.pending_approvals.length || "";
@@ -134,7 +141,19 @@ function viewBar() {
 
 // --------------------------------------------------------------------------------------------------- start
 async function start() {
-  boot(0.05, "Connecting to the local server");
+  document.documentElement.classList.add(`ed-${EDITION}`);
+  $("#conn").before(badge());
+  if (IN_BROWSER) {
+    boot(0.02, EDITION === "claude" ? "Starting the NEXUS backend inside this claude.ai page" : "Starting the NEXUS backend in this tab, no server involved");
+    const off = onRuntime((ev) => {
+      if (ev.t === "progress") boot(0.02 + ev.frac * 0.55, ev.detail);
+      else if (ev.t === "bytes" && ev.total) boot(null, `${ev.label}: ${fmt.bytes(ev.got)} of ${fmt.bytes(ev.total)}`, false);
+    });
+    try { await startRuntime(); } catch (e) { boot(0.02, `The in-browser backend could not start: ${e.message}`); return; } finally { off(); }
+    const s = runtimeInfo.summary;
+    blog(`Database: ${s.tables} tables at migration ${s.migration}, ${fmt.n(s.indexed)} items indexed, ${fmt.n(s.facts)} confirmed facts`);
+    if (s.vault === "locked") blog("Key vault: locked until you unlock it in the Model lab");
+  } else boot(0.05, "Connecting to the local server");
   let st;
   try { st = await refreshState(); } catch (e) {
     boot(0.05, e.status === 401 ? "This page needs the API token. Run `nexus token` and open /?token=<token>." : `Could not reach NEXUS: ${e.message}`);
@@ -147,7 +166,9 @@ async function start() {
   Object.assign(view.prefs, S.prefs);
   try { view.mode = localStorage.getItem("nexus-mode") || "head"; } catch { /* fine */ }
   try {
-    await view.init(S.providers, (p, m) => boot(0.1 + p * 0.8, m));
+    if (!IN_BROWSER) blog(`Connected: NEXUS ${st.version}, ${st.usable.length} usable model${st.usable.length === 1 ? "" : "s"}`);
+    await view.init(S.providers, (p, m) => boot((IN_BROWSER ? 0.6 : 0.1) + p * (IN_BROWSER ? 0.35 : 0.8), m));
+    blog(`Hologram ready: ${view.detail === "high" ? "high-detail" : "standard"} brain, ${view.composer ? "bloom on" : "bloom off"}, ${view.qualityLevel()} quality`);
   } catch (e) {
     console.error(e);
     toast(`3D view unavailable (${e.message}). Everything else works; the simplified view is on.`, true);
@@ -175,13 +196,16 @@ async function start() {
     if (s === "down") S.voice.setState("disconnected");
   };
   live.on((m) => S.command.onMessage(m));
+  if (S.view && S.view.renderer) { S.hud = new HUD($("#stage"), S); S.hud.setState(st); live.on((m) => S.hud.onMessage(m)); }
   live.connect();
   setInterval(() => refreshState().catch(() => {}), 20000);
   $("#app").classList.remove("booting");
   let ws = "command";
   try { ws = localStorage.getItem("nexus-ws") || "command"; } catch { /* fine */ }
   show(WS[ws] ? ws : "command");
-  if (!S.usable.length) toast("No model is connected yet. Open the Model lab to add a key, or enable the labelled test fixture.");
+  const fixtureOn = async () => { await api.patch("/api/providers/fixture", { enabled: true }); await api.post("/api/providers/fixture/test"); await refreshState(); toast("Test fixture on. Its answers are labelled and its dots are hollow."); };
+  if (IN_BROWSER) welcome(fixtureOn, () => show("lab"));
+  if (!S.usable.length && !IN_BROWSER) toast("No model is connected yet. Open the Model lab to add a key, or enable the labelled test fixture.");
 }
 
 start();

@@ -24,3 +24,5 @@ jobs:
         run: pytest -q
       - name: Doctor
         run: NEXUS_HOME=/tmp/nexus-ci python -m nexus doctor
+      - name: The browser editions build
+        run: python scripts/build_web.py --edition web --out /tmp/site-web && python scripts/build_web.py --edition claude --out /tmp/site-claude

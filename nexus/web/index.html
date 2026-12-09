@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>NEXUS</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="icons/icon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#06080b">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="js/main.js"></script>
 </head>
@@ -125,7 +128,7 @@
 
   <div class="sheet" id="sheet" hidden><div class="sheet-card" role="dialog" aria-modal="true"><button class="sheet-x" id="sheet-x" aria-label="Close">Close</button><div id="sheet-body"></div></div></div>
   <div class="toast" id="toast" role="status" hidden></div>
-  <div class="boot" id="boot"><div class="boot-mark">NEXUS</div><div class="boot-bar"><i id="boot-bar"></i></div><div class="boot-msg" id="boot-msg">Starting</div></div>
+  <div class="boot" id="boot"><div class="boot-mark">NEXUS</div><div class="boot-bar"><i id="boot-bar"></i></div><div class="boot-msg" id="boot-msg">Starting</div><ol class="boot-log" id="boot-log" aria-live="polite"></ol></div>
 </div>
 </body>
 </html>

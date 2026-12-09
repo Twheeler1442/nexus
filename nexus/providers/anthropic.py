@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 
 from .base import TIMEOUT, ChatRequest, ChatResult, DeltaFn, Provider, ProviderError, estimate_tokens, raise_for, sse
@@ -18,7 +19,10 @@ class Anthropic(Provider):
     version = "2023-06-01"
 
     def headers(self) -> dict:
-        return {"x-api-key": self.key or "", "anthropic-version": self.version, "content-type": "application/json"}
+        h = {"x-api-key": self.key or "", "anthropic-version": self.version, "content-type": "application/json"}
+        if os.environ.get("NEXUS_EDITION") == "web":  # the browser edition calls the API straight from the page
+            h["anthropic-dangerous-direct-browser-access"] = "true"
+        return h
 
     def body(self, req: ChatRequest, params: dict) -> dict:
         msgs = []

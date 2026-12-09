@@ -1,6 +1,7 @@
 // Settings: assistant identity, budgets, the look of the holographic view, voice, the feature-status register and
 // local system metrics.
 import { PRESETS } from "../scene.js";
+import { editionCard } from "../editions.js";
 import { dot, field, fmt, guard, h, input, mount, select, table, tabs, toast } from "../ui.js";
 
 let ctx, tab = "assistant";
@@ -67,11 +68,16 @@ function visual(body) {
   reduced.onchange = () => save({ reduced: reduced.value === "" ? null : reduced.value === "true" });
   const drift = h("input", { type: "checkbox", checked: p.drift ? "" : null }); drift.onchange = () => save({ drift: drift.checked });
   const labels = h("input", { type: "checkbox", checked: p.labels ? "" : null }); labels.onchange = () => save({ labels: labels.checked });
+  const bloom = h("input", { type: "checkbox", checked: p.bloom !== false ? "" : null }); bloom.onchange = () => save({ bloom: bloom.checked });
+  const hud = h("input", { type: "checkbox", checked: p.hud !== false ? "" : null }); hud.onchange = () => save({ hud: hud.checked });
+  const detail = select([["auto", "Automatic"], ["high", "High (about 380,000 faces, loads 8 MB)"], ["standard", "Standard (about 180,000 faces)"]], p.detail || "auto");
+  detail.onchange = () => { save({ detail: detail.value }); toast("Brain detail applies the next time NEXUS opens."); };
   mount(body, h("div", { class: "card" }, h("h3", {}, "Presets"), field("Preset", preset),
     h("h3", { style: { marginTop: "12px" } }, "Fine tuning"),
     h("div", { class: "form" }, field("Hologram colour", color), range("glow", 0.4, 1.6, 0.05, "Glow"), range("density", 0.3, 2, 0.1, "Particle density"), range("speed", 0.3, 2.5, 0.1, "Dot speed (display only)"),
       range("trails", 0, 12, 1, "Trail length"), range("nodeSize", 2, 9, 0.2, "Node size"), range("linkOpacity", 0, 0.3, 0.01, "Link brightness"),
-      field("Graphics quality", quality), field("Frame-rate cap", fps), field("Motion", reduced), h("label", { class: "tog" }, drift, "Camera drift (labelled as decoration)"), h("label", { class: "tog" }, labels, "Labels")),
+      field("Graphics quality", quality), field("Frame-rate cap", fps), field("Motion", reduced), h("label", { class: "tog" }, drift, "Camera drift (labelled as decoration)"), h("label", { class: "tog" }, labels, "Labels"),
+      field("Brain detail", detail), h("label", { class: "tog" }, bloom, "Bloom (light bleeding from bright parts)"), h("label", { class: "tog" }, hud, "Telemetry ring and readouts")),
     h("p", { class: "note" }, `Current renderer: ${v.qualityLevel()} quality${v.fps ? `, about ${v.fps} frames per second` : ""}. Rendering pauses when the command view is hidden and never blocks conversations or background tasks.`)));
 }
 
@@ -118,11 +124,12 @@ async function status(body) {
 
 async function system(body) {
   const m = await api().get("/api/system/metrics");
+  const ed = await editionCard();
   const v = ctx.view;
   const gl = v && v.renderer ? v.renderer.getContext() : null;
   const dbg = gl && gl.getExtension("WEBGL_debug_renderer_info");
   const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl ? gl.getParameter(gl.RENDERER) : "unavailable";
-  mount(body, h("div", { class: "cards" },
+  mount(body, h("div", { class: "cards" }, ed,
     h("div", { class: "card" }, h("h3", {}, "This computer"), m.measured ? h("dl", { class: "kv" }, [["CPU", `${m.cpu_percent}% of ${m.cpu_count} cores`], ["Memory", `${m.ram_used_gb} of ${m.ram_total_gb} GB (${m.ram_percent}%)`],
       ["Disk free", `${m.disk_free_gb} GB`], ["Network", `${m.net_sent_mb} MB sent, ${m.net_recv_mb} MB received since boot`], ["NEXUS server", `${m.process_rss_mb} MB`]].flatMap(([k, val]) => [h("dt", {}, k), h("dd", {}, val)])) : h("p", { class: "note" }, m.note),
       h("p", { class: "note" }, `Measured at ${fmt.time(m.time)}.`)),

@@ -1,6 +1,7 @@
 // Privacy and data: what is stored here, what left this computer and where it went, what was withheld and why,
 // where keys live, network exposure, export, encrypted backups with restore tests, and full deletion.
 import { confirm2, download, field, fmt, guard, h, input, mount, table, toast } from "../ui.js";
+import { transferCard } from "../editions.js";
 
 let ctx;
 const api = () => ctx.api;
@@ -43,9 +44,11 @@ export async function render(root, c) {
         h("button", { class: "btn primary", onclick: async () => { await guard(() => api().post("/api/backups", { encrypt: encrypt.checked }), "Backup written"); render(root, ctx); } }, "Back up now"),
         table(backups.slice(0, 8), [["name", "File"], ["bytes", "Size", (b) => fmt.bytes(b.bytes), "n"], ["created_at", "When", (b) => fmt.ago(b.created_at)],
           ["", "", (b) => h("div", { class: "row" },
+            h("button", { class: "btn sm", onclick: async () => { const r = await guard(() => api().raw(`/api/backups/${b.name}/file`)); if (r) download(b.name, await r.blob()); } }, "Download"),
             h("button", { class: "btn sm", onclick: async () => { const r = await guard(() => api().post(`/api/backups/${b.name}/verify`)); toast(r.ok ? `Restore test passed: integrity ${r.integrity}, ${r.counts.profile_attributes} characteristics, ${r.counts.messages} messages` : "Restore test failed", !r.ok); } }, "Test restore"),
             confirm2(h("button", { class: "btn sm", title: "Replaces the current database; a safety backup of the current state is written first" }, "Restore"), "Replace current data?", async () => { await guard(() => api().post(`/api/backups/${b.name}/restore`), "Restored"); location.reload(); }))]],
         { empty: "No backups yet.", sortable: false })),
+      transferCard(api(), () => render(root, ctx)),
       h("div", { class: "card" }, h("h3", {}, "Delete everything personal"), h("p", {}, "Removes your profile, memories, conversations, documents (and their files and tables), research, calls and events. Keys, providers, agents and settings stay."),
         field("Confirmation", confirmBox), h("button", { class: "btn danger", onclick: async () => { await guard(() => api().post("/api/privacy/delete-all", { confirm: confirmBox.value }), "All personal data deleted"); ctx.refresh(); render(root, ctx); } }, "Delete")))));
 }

@@ -132,8 +132,10 @@ def test_research_without_a_search_provider_refuses_to_pretend(make):
 def test_research_stores_findings_fetches_excerpts_and_cites(make, wire, monkeypatch):
     monkeypatch.setattr(research_mod, "public_host", lambda url: True)
     nx = make(fixture=False, keys=["perplexity", "openai"])
-    wire.pages["https://a.example/x"] = ("<html><body><nav>menu</nav><p>Solid-state batteries replace the liquid electrolyte with a solid one, which "
-                                         "improves safety and energy density according to the 2026 review.</p></body></html>")
+    wire.pages["https://a.example/x"] = (
+        "<html><body><nav>menu</nav><p>Solid-state batteries replace the liquid electrolyte with a solid one, which "
+        "improves safety and energy density according to the 2026 review.</p></body></html>"
+    )
     t = run(ask(nx, "What changed in solid-state batteries this year?", mode="research", timeout=60))
     assert t["status"] == "completed"
     runs = nx.research.runs()

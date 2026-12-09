@@ -11,6 +11,7 @@ import asyncio
 import hmac
 import ipaddress
 import json
+import mimetypes
 import os
 import re
 from pathlib import Path
@@ -299,6 +300,15 @@ class ConfirmIn(BaseModel):
     confirm: str
 
 
+class VaultIn(BaseModel):
+    passphrase: str = Field(min_length=1, max_length=500)
+
+
+MAX_BACKUP = 500 * 1024 * 1024
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("text/javascript", ".mjs")
+
+
 # --------------------------------------------------------------------------------------------------------- app
 def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: Nexus | None = None) -> FastAPI:
     nx = nexus or Nexus(home, host=host)
@@ -366,9 +376,15 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
             ],
             "usable": nx.registry.usable(),
             "review": nx.profile.review_queue()["total"],
+            "counts": {
+                "facts": nx.db.val("SELECT COUNT(*) FROM profile_attributes WHERE status = 'confirmed'"),
+                "memories": nx.db.val("SELECT COUNT(*) FROM memories"),
+                "documents": nx.db.val("SELECT COUNT(*) FROM documents"),
+            },
             "settings": nx.db.settings(),
             "agents": nx.db.q("SELECT agent_id, name, role, provider_id, model_id FROM agents WHERE enabled = 1 ORDER BY name"),
             "secret_store": nx.secrets.describe(),
+            "edition": nx.edition,
             "voice": nx.voice.status(),
             "running": list(nx.orchestrator.running.keys()),
             "pending_approvals": nx.db.q("SELECT * FROM approvals WHERE status = 'pending' ORDER BY created_at DESC"),
@@ -498,12 +514,45 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
             nx.registry.set_key(pid, body.key)
         except ProviderError as e:
             err(e, 404)
+        except ValueError as e:
+            err(e, 423)
         return {"ok": True, "hint": nx.secrets.hint(f"provider:{pid}")}
 
     @app.delete("/api/providers/{pid}/key")
     async def delete_key(pid: str):
-        nx.registry.delete_key(pid)
+        try:
+            nx.registry.delete_key(pid)
+        except ValueError as e:
+            err(e, 423)
         return {"ok": True}
+
+    # ------------------------------------------------------------------- key vault (browser editions only)
+    @app.get("/api/vault")
+    async def vault():
+        return nx.secrets.vault_status()
+
+    @app.post("/api/vault/setup")
+    async def vault_setup(body: VaultIn):
+        try:
+            res = nx.secrets.vault_setup(body.passphrase)
+        except ValueError as e:
+            err(e)
+        nx.db.audit("user", "vault.setup", None, "ok")
+        return res
+
+    @app.post("/api/vault/unlock")
+    async def vault_unlock(body: VaultIn):
+        try:
+            res = nx.secrets.vault_unlock(body.passphrase)
+        except ValueError as e:
+            nx.db.audit("user", "vault.unlock", None, "refused")
+            err(e, 403)
+        nx.db.audit("user", "vault.unlock", None, "ok")
+        return res
+
+    @app.post("/api/vault/lock")
+    async def vault_lock():
+        return nx.secrets.vault_lock()
 
     @app.patch("/api/providers/{pid}")
     async def patch_provider(pid: str, body: ProviderPatch):
@@ -1008,6 +1057,25 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
     async def make_backup(body: BackupIn):
         return await asyncio.to_thread(ops.backup, nx.db, nx.paths.backups, nx.secrets, body.encrypt)
 
+    @app.post("/api/backups/upload")
+    async def upload_backup(file: UploadFile = File(...)):
+        """Bring a backup from another copy of NEXUS (the browser edition to this computer, or the reverse)."""
+        data = await file.read(MAX_BACKUP + 1)
+        if len(data) > MAX_BACKUP:
+            err(ValueError("backup is larger than 500 MB"), 413)
+        try:
+            return await asyncio.to_thread(ops.import_backup, nx.paths.backups, file.filename or "", data, nx.secrets)
+        except ValueError as e:
+            err(e)
+
+    @app.get("/api/backups/{name}/file")
+    async def backup_file(name: str):
+        try:
+            path = ops.backup_path(nx.paths.backups, name)
+        except ValueError as e:
+            err(e, 404)
+        return Response(path.read_bytes(), media_type="application/octet-stream", headers={"Content-Disposition": f'attachment; filename="{path.name}"'})
+
     @app.post("/api/backups/{name}/verify")
     async def verify(name: str):
         try:
@@ -1134,5 +1202,6 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
         finally:
             Path(path).unlink(missing_ok=True)
 
-    app.mount("/", StaticFiles(directory=WEB), name="web")
+    if WEB.exists():  # the browser editions serve the interface themselves
+        app.mount("/", StaticFiles(directory=WEB), name="web")
     return app

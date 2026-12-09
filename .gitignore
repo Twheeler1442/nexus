@@ -16,3 +16,4 @@ nexus_home/
 *.enc
 secrets.key
 api.token
+site/

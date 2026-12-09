@@ -9,6 +9,7 @@ model endpoint when it has one; the few seeded models carry list prices as of De
 from __future__ import annotations
 
 import json
+import os
 import re
 
 import httpx
@@ -17,13 +18,14 @@ from ..db import Database, now
 from ..secretstore import SecretStore
 from .anthropic import Anthropic
 from .base import ChatRequest, ChatResult, Provider, ProviderError, estimate_tokens
+from .claude_page import ClaudePage
 from .fixture import Fixture
 from .gemini import Gemini
 from .openai_compat import OpenAICompatible
 
 __all__ = ["Registry", "Provider", "ProviderError", "ChatRequest", "ChatResult", "estimate_tokens", "CATALOG"]
 
-CHAT_KINDS = {"openai", "anthropic", "gemini", "perplexity", "openrouter", "deepseek", "mistral", "xai", "ollama", "custom", "fixture"}
+CHAT_KINDS = {"claude_page", "openai", "anthropic", "gemini", "perplexity", "openrouter", "deepseek", "mistral", "xai", "ollama", "custom", "fixture"}
 
 # provider_id, kind, label, base_url, is_local, role, default model
 CATALOG = [
@@ -54,6 +56,19 @@ MODEL_SEEDS = [
     ("fixture", "fixture-echo", ["fixture"], 0.0, 0.0),
 ]
 
+# Only in the claude.ai edition: Claude reached through the page's own capability, no key, billed to the viewer's plan.
+PAGE_PROVIDER = ("claude_page", "claude_page", "Claude (through claude.ai)", "", 0, "Claude via this claude.ai page: no key, your Claude plan", "claude-page-default")
+PAGE_MODELS = [
+    ("claude_page", "claude-page-default", ["reasoning", "code", "review", "writing", "long_context", "documents", "planning", "synthesis"], 0.0, 0.0),
+    ("claude_page", "claude-page-quick", ["fast", "cheap", "writing"], 0.0, 0.0),
+    ("claude_page", "claude-page-complex", ["reasoning", "code", "review", "long_context", "planning"], 0.0, 0.0),
+]
+
+
+def edition() -> str:
+    return os.environ.get("NEXUS_EDITION", "local")
+
+
 NOT_CHAT = re.compile(r"embed|whisper|tts|transcribe|audio|realtime|image|dall-e|moderation|search-preview|sora|vision-preview|guard|rerank", re.I)
 
 
@@ -66,13 +81,14 @@ class Registry:
 
     def seed(self) -> None:
         t = now()
+        page = edition() == "claude"
         with self.db.tx() as c:
-            for pid, kind, label, url, local, role, default in CATALOG:
+            for pid, kind, label, url, local, role, default in CATALOG + ([PAGE_PROVIDER] if page else []):
                 c.execute(
                     "INSERT OR IGNORE INTO providers(provider_id, kind, label, base_url, is_local, role, default_model, created_at, status) VALUES (?,?,?,?,?,?,?,?,?)",
                     (pid, kind, label, url, local, role, default, t, "untested" if pid in {"fixture", "ollama"} else "not_configured"),
                 )
-            for pid, mid, caps, pin, pout in MODEL_SEEDS:
+            for pid, mid, caps, pin, pout in MODEL_SEEDS + (PAGE_MODELS if page else []):
                 c.execute(
                     "INSERT OR IGNORE INTO models(provider_id, model_id, label, capabilities, input_per_mtok, output_per_mtok, price_source) VALUES (?,?,?,?,?,?,?)",
                     (pid, mid, mid, json.dumps(caps), pin, pout, "catalog" if pin is not None else "unknown"),
@@ -91,6 +107,8 @@ class Registry:
     def get(self, pid: str) -> Provider:
         r = self.row(pid)
         key = self.secrets.get(self.secret_name(pid))
+        if key is None and self.secrets.locked and self.secrets.has(self.secret_name(pid)):
+            raise ProviderError("not_configured", f"{pid}: the key vault is locked; unlock it in the Model lab")
         kind = r["kind"]
         args = (pid, r["base_url"] or "", key, self.client)
         if kind == "anthropic":
@@ -99,6 +117,8 @@ class Registry:
             return Gemini(*args, is_local=bool(r["is_local"]))
         if kind == "fixture":
             return Fixture(*args, is_local=True)
+        if kind == "claude_page":
+            return ClaudePage(*args, is_local=False)
         if kind in CHAT_KINDS:
             if not r["base_url"]:
                 raise ProviderError("not_configured", f"{pid}: set a base URL first")
@@ -110,7 +130,8 @@ class Registry:
         for r in rows:
             r["has_key"] = self.secrets.has(self.secret_name(r["provider_id"]))
             r["key_hint"] = self.secrets.hint(self.secret_name(r["provider_id"])) if r["has_key"] else None
-            r["needs_key"] = r["kind"] not in {"fixture", "ollama"}
+            r["needs_key"] = r["kind"] not in {"fixture", "ollama", "claude_page"}
+            r["key_locked"] = r["has_key"] and self.secrets.locked
             r["chat"] = r["kind"] in CHAT_KINDS
             r["models"] = self.db.q("SELECT * FROM models WHERE provider_id = ? ORDER BY discovered, model_id", (r["provider_id"],))
             for m in r["models"]:

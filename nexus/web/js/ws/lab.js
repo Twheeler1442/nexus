@@ -1,6 +1,8 @@
 // Model laboratory: providers and keys, model catalogue and prices, parameter profiles, routing weights with a live
 // preview, and side-by-side comparison. Parameters and routing personalise behaviour; they never change model weights.
 import { confirm2, dot, field, fmt, guard, h, input, mount, select, table, tabs, toast } from "../ui.js";
+import { vaultCard } from "../editions.js";
+import { EDITION } from "../runtime.js";
 
 let ctx, tab = "providers", root;
 const api = () => ctx.api;
@@ -9,7 +11,7 @@ export async function render(r, c) {
   ctx = c; root = r;
   const body = h("div", { class: "ws-body" });
   mount(root, h("div", { class: "ws-head" }, h("div", {}, h("h2", {}, "Model laboratory"),
-    h("p", {}, "Connect pretrained models with your own keys, test them for real, set prices and parameters, tune routing and compare models on the same prompt. Keys go to the operating system keychain or an encrypted file, never to the database or the browser."))),
+    h("p", {}, `Connect pretrained models with your own keys, test them for real, set prices and parameters, tune routing and compare models on the same prompt. ${EDITION === "local" ? "Keys go to the operating system keychain or an encrypted file, never to the database or the browser." : "Keys stay in this browser, in a vault encrypted with your passphrase, never in the database or a backup."}`))),
   tabs([["providers", "Providers"], ["models", "Models and prices"], ["params", "Parameter profiles"], ["routing", "Routing"], ["compare", "Compare"]], tab, (k) => { tab = k; draw(body); }), body);
   draw(body);
 }
@@ -18,8 +20,9 @@ function draw(body) { return { providers, models, params, routing, compare }[tab
 
 async function providers(body) {
   const list = await api().get("/api/providers");
+  const vault = await vaultCard(api(), () => { providers(body); ctx.refresh(); });
   const cards = list.map((p) => {
-    const key = input({ type: "password", placeholder: p.has_key ? `Key set (${p.key_hint})` : "Paste API key", autocomplete: "off", style: { flex: "1" } });
+    const key = input({ type: "password", placeholder: p.key_locked ? "Key saved (vault locked)" : p.has_key ? `Key set (${p.key_hint})` : "Paste API key", autocomplete: "off", style: { flex: "1" } });
     const out = h("div", { class: "note" });
     const base = input({ value: p.base_url || "", placeholder: "https://…/v1", style: { flex: "1" } });
     const models = p.models.filter((m) => m.enabled || m.model_id === p.default_model);
@@ -51,7 +54,7 @@ async function providers(body) {
         p.recent && p.recent.n ? h("span", { class: "note" }, `${p.recent.n} recent calls · ${Math.round((p.recent.ok || 0) * 100)}% ok · ${fmt.ms(p.recent.lat)}`) : null),
       p.last_error ? h("p", { class: "note warn" }, p.last_error) : null, out);
   });
-  mount(body, h("p", { class: "note" }, "A test lists the provider's models (free) where the provider has a model list; Perplexity has none, so its test is a one-token search billed at a fraction of a cent. Status comes only from real tests: nothing is shown as connected until it answered."),
+  mount(body, vault, h("p", { class: "note" }, "A test lists the provider's models (free) where the provider has a model list; Perplexity has none, so its test is a one-token search billed at a fraction of a cent. Status comes only from real tests: nothing is shown as connected until it answered."),
     h("div", { class: "cards" }, cards));
 }
 

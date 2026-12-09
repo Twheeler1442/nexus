@@ -2,6 +2,11 @@
 // picking for the inspector, labels, presets and adaptive quality. Rendering pauses when the view is hidden.
 import * as THREE from "../vendor/three.module.min.js";
 import { OrbitControls } from "../vendor/OrbitControls.js";
+import { EffectComposer } from "../vendor/post/EffectComposer.js";
+import { OutputPass } from "../vendor/post/OutputPass.js";
+import { RenderPass } from "../vendor/post/RenderPass.js";
+import { ShaderPass } from "../vendor/post/ShaderPass.js";
+import { UnrealBloomPass } from "../vendor/post/UnrealBloomPass.js";
 import { Brain, loadBrain } from "./brain.js";
 import { Face, loadFace } from "./face.js";
 import { Graph3D } from "./graph3d.js";
@@ -20,7 +25,7 @@ export const PRESETS = {
   "Minimalist workspace": { base: "#9fb3c8", density: 0.5, speed: 1, trails: 2, nodeSize: 3.6, linkOpacity: 0.04, glow: 0.7, drift: false },
   "Diagnostic mode": { base: "#48e0ff", density: 0.8, speed: 1, trails: 3, nodeSize: 4, linkOpacity: 0.14, glow: 0.9, drift: false, mode: "diagnostic" },
 };
-export const DEFAULT_PREFS = { preset: "Neural laboratory", ...PRESETS["Neural laboratory"], quality: "auto", fpsCap: 60, reduced: null, labels: true };
+export const DEFAULT_PREFS = { preset: "Neural laboratory", ...PRESETS["Neural laboratory"], quality: "auto", fpsCap: 60, reduced: null, labels: true, bloom: true, detail: "auto" };
 
 const CAMS = {
   face: [[0, 0.1, 4.6], [0, 0.02, 0]], head: [[3.4, 0.85, 4.1], [0, 0.12, -0.35]], brain: [[2.9, 1.1, 2.9], [0, 0, 0]], split: [[0, 0.1, 5.4], [0, 0.02, 0]],
@@ -55,8 +60,15 @@ export class View {
     this.controls.maxDistance = 12;
     this.controls.autoRotateSpeed = 0.35;
     this.renderer.info.autoReset = true;
-    progress(0.15, "Loading the brain");
-    this.brain = new Brain(await loadBrain("assets/brain.bin"), this.qualityLevel());
+    let brainData = null;
+    if (this.wantHD()) {
+      progress(0.12, "Loading the high-detail brain (MNI ICBM 152, about 380,000 faces)");
+      try { brainData = await loadBrain("assets/brain-hd.bin"); this.detail = "high"; } catch { brainData = null; }
+    }
+    if (!brainData) { progress(0.15, "Loading the brain (MNI ICBM 152)"); brainData = await loadBrain("assets/brain.bin"); this.detail = "standard"; }
+    this.brain = new Brain(brainData, this.qualityLevel());
+    // the high-detail mesh has about 2.6 times the points: keep the same overall brightness
+    if (this.detail === "high") this.brain.uniforms.uGain.value = 0.42;
     progress(0.55, "Loading the face");
     this.face = new Face(await loadFace("assets/face.bin"));
     progress(0.75, "Building the observatory");
@@ -67,6 +79,9 @@ export class View {
     this.headRoot = new THREE.Group();
     this.headRoot.add(this.face.group);
     this.scene.add(this.headRoot, this.brain.group, this.network.group, this.graph.group, this.floor, this.field);
+    this.projector = this.buildProjector();
+    this.scene.add(this.projector);
+    this.setupBloom();
     this.clock = new THREE.Clock();
     this.frames = [];
     this.lastFrame = 0;
@@ -91,6 +106,72 @@ export class View {
   qualityLevel() {
     if (this.prefs.quality !== "auto") return this.prefs.quality;
     return this.autoQuality || (window.devicePixelRatio > 1.5 ? "high" : "medium");
+  }
+
+  wantHD() {
+    const d = this.prefs.detail;
+    if (d === "high") return true;
+    if (d === "standard") return false;
+    const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    return !coarse && this.qualityLevel() !== "low" && (navigator.deviceMemory || 8) >= 8 && (navigator.hardwareConcurrency || 4) >= 8;
+  }
+
+  // Bloom: the bright parts of the hologram bleed light, as a projection would. Off at low quality and in split view.
+  setupBloom() {
+    if (this.composer) { this.composer.dispose(); this.composer = null; }
+    if (this.prefs.bloom === false || this.qualityLevel() === "low") return;
+    const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(Math.max(1, sz.x), Math.max(1, sz.y), { type: THREE.HalfFloatType, samples: this.qualityLevel() === "high" ? 4 : 0 });
+    this.composer = new EffectComposer(this.renderer, rt);
+    const quad = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    // a stray NaN from one fragment would spread through the blur and black out the frame: drop it before the bloom
+    this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: quad,
+      fragmentShader: "uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0); gl_FragColor = clamp(c, 0.0, 4.0); }" }));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.32, 0.42);
+    this.composer.addPass(this.bloom);
+    if (this.mode) this.bloom.strength = { head: 0.34, brain: 0.24, diagnostic: 0.22, exploded: 0.24, split: 0.34, observatory: 0.75, cooperation: 0.75, graph: 0.7 }[this.mode] ?? 0.5;
+    this.composer.addPass(new OutputPass());
+    // the canvas stays transparent: light decides opacity, so the stage grid shows through where nothing glows
+    this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: quad,
+      fragmentShader: "uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 1.0); gl_FragColor = vec4(c, max(max(c.r, c.g), c.b)); }" }));
+    if (this.w) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(this.w, this.h); }
+  }
+
+  // The emitter the hologram stands on: rings, a graduated bezel and a faint cone of light. Static decoration.
+  buildProjector() {
+    const g = new THREE.Group();
+    const add = (pts, o) => g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: "#48e0ff", transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false })));
+    const ring = (r) => { const pts = []; for (let i = 0; i <= 128; i++) { const a = (i / 128) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); } return pts; };
+    for (const [r, o] of [[0.22, 0.7], [0.34, 0.45], [0.5, 0.28], [0.74, 0.16], [0.98, 0.08]]) add(ring(r), o);
+    const ticks = [];
+    for (let i = 0; i < 120; i++) {
+      const a = (i / 120) * Math.PI * 2, l = i % 10 === 0 ? 0.09 : 0.04;
+      ticks.push(new THREE.Vector3(Math.cos(a) * 0.56, 0, Math.sin(a) * 0.56), new THREE.Vector3(Math.cos(a) * (0.56 + l), 0, Math.sin(a) * (0.56 + l)));
+    }
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ticks),
+      new THREE.LineBasicMaterial({ color: "#48e0ff", transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false })));
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.24, 1, 96, 1, true), new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color("#48e0ff") } },
+      vertexShader: "varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }",
+      fragmentShader: "uniform vec3 uColor; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float edge = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.5); float a = pow(1.0 - vUv.y, 2.2) * (0.025 + 0.11 * edge); gl_FragColor = vec4(uColor, a); }",
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    }));
+    cone.name = "cone";
+    g.add(cone);
+    g.userData.cone = cone;
+    return g;
+  }
+
+  placeProjector() {
+    const box = new THREE.Box3().setFromObject(this.face.group);
+    if (box.isEmpty()) return;
+    const c = box.getCenter(new THREE.Vector3());
+    const base = box.min.y - 0.16, h = (box.max.y - box.min.y) * 0.62;
+    this.projector.position.set(c.x, base, c.z);
+    const cone = this.projector.userData.cone;
+    cone.scale.set(1, h, 1); cone.position.y = h / 2;
   }
 
   buildFloor() {
@@ -143,6 +224,8 @@ export class View {
     this.graph.group.visible = m === "graph";
     this.floor.visible = m !== "graph";
     this.field.visible = ["observatory", "cooperation", "graph"].includes(m);
+    if (this.bloom) this.bloom.strength = { face: 0.5, head: 0.34, brain: 0.24, diagnostic: 0.22, exploded: 0.24, split: 0.34, observatory: 0.75, cooperation: 0.75, graph: 0.7 }[m] ?? 0.5;
+    if (this.projector) { this.projector.visible = ["face", "head", "split"].includes(m); if (!this.projectorPlaced) { this.placeProjector(); this.projectorPlaced = true; } }
     if (m === "graph") this.emit("needGraph");
     const [p, t] = CAMS[m] || CAMS.head;
     this.flyTo(new THREE.Vector3(...p), new THREE.Vector3(...t), instant);
@@ -164,6 +247,8 @@ export class View {
     const pr = Math.min(window.devicePixelRatio || 1, q === "low" ? 1 : q === "medium" ? 1.5 : 2);
     this.renderer.setPixelRatio(pr);
     this.applyPixel();
+    if (!!this.composer !== (this.prefs.bloom !== false && q !== "low")) this.setupBloom();
+    else if (this.composer && this.w) { this.composer.setPixelRatio(pr); this.composer.setSize(this.w, this.h); }
     this.brain.setColor(this.prefs.base);
     this.face.setColor(this.prefs.base);
     if (this.network.density !== this.prefs.density || this.network.trail !== this.prefs.trails) {
@@ -208,6 +293,7 @@ export class View {
     if (!w || !h || !this.renderer) return;
     this.renderer.setSize(w, h, false);
     this.w = w; this.h = h;
+    if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); }
     const split = this.mode === "split";
     this.camera.aspect = (split ? w / 2 : w) / h;
     this.camera.updateProjectionMatrix();
@@ -293,11 +379,11 @@ export class View {
       r.setScissorTest(false);
       r.setViewport(0, 0, this.w, this.h);
       // keep the object centred in the part of the stage the transcript does not cover
-      const d = this.inset || 0;
-      if (d > 0 && this.w > 700) { this.camera.aspect = (this.w + d) / this.h; this.camera.setViewOffset(this.w + d, this.h, 0, 0, this.w, this.h); }
+      const L = this.w > 700 ? this.inset || 0 : 0, R = this.w > 700 ? this.insetR || 0 : 0, d = L - R;
+      if (d !== 0) { this.camera.aspect = (this.w + Math.abs(d)) / this.h; this.camera.setViewOffset(this.w + Math.abs(d), this.h, d > 0 ? 0 : -d, 0, this.w, this.h); }
       else { this.camera.aspect = this.w / this.h; this.camera.clearViewOffset(); }
       this.camera.updateProjectionMatrix();
-      r.render(this.scene, this.camera);
+      if (this.composer) this.composer.render(); else r.render(this.scene, this.camera);
       return;
     }
     this.camera.clearViewOffset();

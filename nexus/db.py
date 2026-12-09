@@ -8,6 +8,7 @@ provider calls, context usage, events, research). Credentials are never stored h
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import sqlite3
 import threading
@@ -429,7 +430,7 @@ class Database:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         if path != ":memory:":
-            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute(f"PRAGMA journal_mode = {'DELETE' if os.environ.get('NEXUS_JOURNAL', '').upper() == 'DELETE' else 'WAL'}")
         conn.execute("PRAGMA synchronous = NORMAL")
         conn.execute("PRAGMA busy_timeout = 5000")
         return conn

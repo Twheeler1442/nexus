@@ -1,5 +1,7 @@
 # The two-minute demo
 
+Fastest: open the browser edition (or `make web`), let the boot log run (it is the first talking point: "this is a Python backend starting inside the tab"), choose **Try it with the test fixture**, and follow the table below. On your computer, `nexus app --fixture` opens the same thing in its own window.
+
 `python -m nexus serve --fixture --open` (no key needed; say that the answers come from the labelled test fixture) or, better, with one or two real providers connected in the Model lab.
 
 | Time | Do | Show | Say |

@@ -4,6 +4,10 @@
 
 Everything NEXUS knows lives in one folder (default `~/.nexus`): the SQLite database, original documents, encrypted backups, the API token and, when no OS keychain is available, the encrypted secret file and its key. Nothing is synchronised anywhere.
 
+## The browser editions
+
+In the web and claude.ai editions the backend runs in your tab. There is no NEXUS server: the site only serves static files, and nothing you enter is sent to it. Your data is in that browser's IndexedDB for that site; keys are in memory until you set a vault passphrase, then encrypted with a key derived from it (details in [WEB.md](WEB.md)). Model calls go straight from the tab to each provider; in the claude.ai edition they go to Claude through the page. The same context policy runs before every call, so local-only items never leave the tab and sensitive ones need an allow rule.
+
 ## What leaves it, and when
 
 Only model and service calls you configured, and only when a request needs them:

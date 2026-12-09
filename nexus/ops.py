@@ -204,6 +204,31 @@ def _materialize(folder: Path, name: str, secrets: SecretStore) -> Path:
     return tmp
 
 
+def backup_path(folder: Path, name: str) -> Path:
+    if "/" in name or "\\" in name or not re.fullmatch(r"nexus-[0-9\-]+\.db(\.enc)?", name) or not (folder / name).exists():
+        raise ValueError("no such backup")
+    return folder / name
+
+
+def import_backup(folder: Path, filename: str, data: bytes, secrets: SecretStore) -> dict:
+    """Store a backup made by another copy of NEXUS under a fresh name, then run the restore test on it. Plain backups
+    move between copies; an encrypted one opens only where its key lives (the copy that made it)."""
+    encrypted = not data.startswith(b"SQLite format 3\x00")
+    if encrypted and not data[:4] == b"gAAA":
+        raise ValueError("that file is not a NEXUS backup (neither a SQLite database nor an encrypted backup)")
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    name = f"nexus-{stamp}-{int(time.time() * 1000) % 1000:03d}.db" + (".enc" if encrypted else "")
+    (folder / name).write_bytes(data)
+    try:
+        check = verify_backup(folder, name, secrets)
+    except Exception as e:
+        (folder / name).unlink(missing_ok=True)
+        hint = " It is encrypted with a key that lives in the copy that made it: make a plain backup there instead." if encrypted else ""
+        raise ValueError(f"the backup did not pass the restore test: {str(e)[:160]}.{hint}") from e
+    return {"name": name, "from": filename[:120], **check}
+
+
 def verify_backup(folder: Path, name: str, secrets: SecretStore) -> dict:
     """Restore test without touching the live database: decrypt to a temporary file, run SQLite's integrity check and
     count the key tables."""

@@ -20,7 +20,7 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = /* glsl */ `
-uniform vec3 uBase; uniform float uOpacity; uniform float uTime; uniform vec4 uClip; uniform float uSolid;
+uniform vec3 uBase; uniform float uOpacity; uniform float uTime; uniform vec4 uClip; uniform float uSolid; uniform float uDetail;
 varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vGlow; varying float vAct; varying vec3 vW;
 void main() {
   if (dot(vW, uClip.xyz) > uClip.w) discard;
@@ -29,7 +29,11 @@ void main() {
   float scan = 0.84 + 0.16 * smoothstep(0.30, 0.5, abs(fract(vW.y * 46.0 - uTime * 0.12) - 0.5));
   vec3 col = uBase * (0.16 + 0.62 * crown) * scan + uBase * fr * 0.85;
   col += vGlow * (0.32 + 0.42 * crown);
-  float alpha = (0.045 + 0.4 * fr + 0.12 * crown + vAct * 0.3 + uSolid) * uOpacity;
+  // isolines of fold depth: engraves every gyrus and sulcus outline, like a contour map of the cortex
+  float dd = vDepth * 9.0; float fw = max(fwidth(dd), 1e-4); float fd = min(fract(dd), 1.0 - fract(dd));
+  float iso = (1.0 - smoothstep(0.0, fw * 1.4, fd)) * uDetail;
+  col += (uBase * 0.55 + vGlow * 0.8) * iso * (0.35 + 0.65 * crown);
+  float alpha = (0.045 + 0.4 * fr + 0.12 * crown + vAct * 0.3 + uSolid + iso * 0.07) * uOpacity;
   gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
 }`;
 const PVERT = /* glsl */ `
@@ -50,13 +54,13 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const PFRAG = /* glsl */ `
-uniform float uOpacity; uniform vec4 uClip;
+uniform float uOpacity; uniform vec4 uClip; uniform float uGain;
 varying vec3 vCol; varying float vA; varying vec3 vW;
 void main() {
   if (dot(vW, uClip.xyz) > uClip.w) discard;
   vec2 c = gl_PointCoord - 0.5; float d = dot(c, c);
   if (d > 0.25) discard;
-  gl_FragColor = vec4(vCol, vA * uOpacity * (1.0 - d * 4.0));
+  gl_FragColor = vec4(vCol, vA * uOpacity * uGain * (1.0 - d * 4.0));
 }`;
 
 const DEEP = new Set(["corpus_callosum", "thalamus", "hippocampus", "amygdala"]);
@@ -85,7 +89,7 @@ export class Brain {
     this.lastLit = Array.from({ length: 11 }, () => []);
     this.uniforms = {
       uTime: { value: 0 }, uBase: { value: new THREE.Color("#6fd9ff") }, uOpacity: { value: 1 }, uClip: { value: new THREE.Vector4(0, 0, 0, 99) },
-      uAct: { value: this.act }, uRegCol: { value: this.regCol }, uSolid: { value: 0 }, uSize: { value: 1.7 }, uPixel: { value: 1 },
+      uAct: { value: this.act }, uRegCol: { value: this.regCol }, uSolid: { value: 0 }, uDetail: { value: 1 }, uGain: { value: 1 }, uSize: { value: 1.7 }, uPixel: { value: 1 },
     };
     this.parts = {};
     this.regionCenters = {};

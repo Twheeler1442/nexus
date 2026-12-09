@@ -35,3 +35,23 @@ Each entry: what was decided, why, and what it costs.
 **Events never contain content.** Events are stored for replay and may be kept for months; message text and document text live in their own tables with their own deletion rules. A redaction filter drops any key that looks like a secret or carries text.
 
 **Bounded everything.** Council is at most 2N+1 calls with one critique round; collaboration at most six; agents at most five steps after approval; retries at most two; fallback at most three providers. Every mode is checked against the call cap before it starts.
+
+**The browser editions run the real backend on WebAssembly instead of a JavaScript port.** A port would mean two implementations of the context policy, routing, budgets and the schema, drifting apart, and the privacy tests would cover only one. Pyodide runs CPython 3.14 with numpy, pydantic, cryptography and FastAPI in a Web Worker, so the same package serves the browser, and the existing tests exercise the same code the browser runs. Cost: a first visit downloads about 45 MB, and work in the worker is slower than native Python.
+
+**The interface calls FastAPI in-process through ASGI rather than a JavaScript API layer.** The page's fetch and WebSocket go through small shims into the ASGI app, so validation, errors, uploads and the event stream behave identically and the interface code has one path. The token and Host checks still run; the bridge supplies both.
+
+**Storage in IndexedDB with a rollback journal.** Emscripten's IndexedDB filesystem syncs whole files, so WAL side files could leave a half-written database in storage; the browser editions use SQLite's rollback journal and sync within 1.2 seconds of a write and on page hide.
+
+**Keys in the browser need a passphrase to persist.** Anything in browser storage can be read by scripts on the same origin (on GitHub Pages, every project page of the same account). Keys are kept in memory for the tab until a passphrase is set, then encrypted with a PBKDF2-derived Fernet key; the passphrase is never stored, so it cannot be recovered, and a lost passphrase means re-entering keys.
+
+**Report a refused provider instead of proxying it.** A CORS proxy would put a NEXUS server, and the user's keys, in the middle. The browser edition calls providers directly; one that refuses calls from pages is reported as blocked with the way around it (the local edition or OpenRouter).
+
+**Claude through claude.ai as its own provider.** Inside claude.ai the page may not reach other hosts, but it may ask Claude through the `sample` capability on the viewer's plan. Treating it as a provider keeps routing, the context policy, events and the cost ledger unchanged; its cost is recorded as zero with the source "none", not as free tokens.
+
+**Self-hosted Pyodide for the website, CDN for the artifact.** GitHub Pages serves the runtime from the same origin (no third party sees visits; the CSP allows only the site itself). claude.ai pages may load Pyodide from its CDN, which keeps the artifact small.
+
+**Bloom with a sanitising pass.** Additive holograms can produce a stray NaN in a float render target, which a bloom blur spreads over the whole frame; a pass before the bloom drops NaN and infinite values, and a pass after it turns light into alpha so the canvas stays transparent over the stage grid.
+
+**A high-detail brain only where it pays.** The 380,000-face mesh (8 MB) loads on desktops with 8 or more cores and 8 GB or more of memory at high quality; others get the 180,000-face mesh. Point brightness is scaled so both look the same.
+
+**`nexus app` opens a Chromium app window instead of bundling a browser engine.** Electron or a webview wrapper would add hundreds of megabytes and a second build per platform; Chrome, Edge, Brave or Chromium in app mode gives a window without browser chrome, and the default browser is the fallback.

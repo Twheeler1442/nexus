@@ -1,4 +1,7 @@
-// Talks to the local NEXUS server: REST with the API token, and one WebSocket for live events and streamed text.
+// Talks to the NEXUS backend: REST with the API token, and one WebSocket for live events and streamed text. In the
+// browser editions both go to the Python backend running in this tab (runtime.js) instead of a server.
+import { BridgeSocket, bridgeFetch, IN_BROWSER } from "./runtime.js";
+
 const tokenMeta = document.querySelector('meta[name="nexus-token"]');
 let TOKEN = (tokenMeta && tokenMeta.content) || "";
 if (!TOKEN) {
@@ -18,7 +21,7 @@ async function call(method, path, body, opts = {}) {
   let payload;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
-  const r = await fetch(path, { method, headers, body: payload, signal: opts.signal });
+  const r = await (IN_BROWSER ? bridgeFetch : fetch)(path, { method, headers, body: payload, signal: opts.signal });
   if (opts.raw) { if (!r.ok) throw new ApiError(r.status, await r.text()); return r; }
   const text = await r.text();
   let data = null;
@@ -49,7 +52,7 @@ export class Live {
   connect() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     let ws;
-    try { ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(TOKEN)}`); } catch { return this.later(); }
+    try { ws = IN_BROWSER ? new BridgeSocket() : new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(TOKEN)}`); } catch { return this.later(); }
     this.ws = ws;
     ws.onopen = () => { this.retry = 0; this.set("live"); };
     ws.onmessage = (e) => {

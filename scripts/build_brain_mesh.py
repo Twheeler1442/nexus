@@ -25,7 +25,10 @@ from pathlib import Path
 import numpy as np
 
 REGIONS = ["prefrontal", "motor", "parietal", "temporal", "occipital", "cerebellum", "brainstem", "corpus_callosum", "thalamus", "hippocampus", "amygdala"]
-OUT = Path(__file__).resolve().parents[1] / "nexus" / "web" / "assets" / "brain.bin"
+# --hd keeps about 2.6x the faces for the high-detail view on capable machines (nexus/web/assets/brain-hd.bin)
+HD = "--hd" in sys.argv
+DETAIL = 2.6 if HD else 1.0
+OUT = Path(__file__).resolve().parents[1] / "nexus" / "web" / "assets" / ("brain-hd.bin" if HD else "brain.bin")
 
 
 def load():
@@ -159,7 +162,7 @@ def build():
         if name in ("left", "right"):  # open the medial wall slightly so the hemispheres read as two
             cut = np.abs(xs) <= 1
             vol[cut] = 0
-        v, f = surface(vol, 0.5, origin, keep=keep)
+        v, f = surface(vol, 0.5, origin, keep=int(keep * DETAIL))
         v = smooth(v, f, 2)
         n = normals(v, f)
         d = depth(v, f, n)

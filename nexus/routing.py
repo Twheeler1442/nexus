@@ -42,7 +42,7 @@ class Budget:
     def prices(self, pid: str, mid: str) -> tuple[float, float, str]:
         pin, pout, src = self.registry.price(pid, mid)
         row = self.db.one("SELECT is_local, kind FROM providers WHERE provider_id = ?", (pid,))
-        if row and (row["is_local"] or row["kind"] == "fixture"):
+        if row and (row["is_local"] or row["kind"] in ("fixture", "claude_page")):
             return 0.0, 0.0, "none"
         if pin is None:
             return float(self.db.setting("budget.assumed_in_per_mtok")), float(self.db.setting("budget.assumed_out_per_mtok")), "assumed"

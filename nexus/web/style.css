@@ -301,7 +301,7 @@ pre.ans { white-space: pre-wrap; margin: 6px 0 0; font: 13.5px/1.5 var(--body); 
 .toast.err { border-color: var(--red); }
 .boot { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; gap: 14px; background: var(--void); text-align: center; transition: opacity .5s; }
 .boot-mark { font: 700 34px var(--sc); letter-spacing: .14em; color: var(--white); }
-.boot-bar { width: 220px; height: 2px; background: var(--line-2); margin: 0 auto; }
+.boot-bar { width: min(420px, 80vw); height: 2px; background: var(--line-2); margin: 0 auto; }
 .boot-bar i { display: block; height: 100%; width: 0; background: var(--cyan); transition: width .3s; }
 .boot-msg { font: 500 13px var(--sc); color: var(--dim); }
 #app:not(.booting) .boot { opacity: 0; pointer-events: none; }
@@ -346,3 +346,44 @@ pre.ans { white-space: pre-wrap; margin: 6px 0 0; font: 13.5px/1.5 var(--body); 
   .ws-head, .ws-body { padding-left: 12px; padding-right: 12px; }
   .composer-row .sel span { display: none; }
 }
+
+/* ---------------------------------------------------------------- boot log, editions, HUD (browser editions) */
+.boot { background: radial-gradient(ellipse at 50% 42%, rgba(72,224,255,.09), transparent 55%), linear-gradient(rgba(72,224,255,.03) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, rgba(72,224,255,.03) 1px, transparent 1px) 0 0 / 28px 28px, var(--void); }
+.boot-mark { text-shadow: 0 0 24px rgba(72,224,255,.55), 0 0 2px rgba(72,224,255,.9); }
+.boot-bar i { box-shadow: 0 0 10px var(--cyan); }
+.boot-msg { min-height: 1.4em; max-width: min(560px, 88vw); }
+.boot-log { list-style: none; margin: 6px auto 0; padding: 0; width: min(560px, 88vw); text-align: left; font: 500 12.5px var(--sc); color: var(--dim); display: grid; gap: 3px; }
+.boot-log li { display: grid; grid-template-columns: 58px 1fr; gap: 10px; animation: bootline .35s ease-out both; }
+.boot-log li:last-child { color: var(--white); }
+.boot-log .t { color: var(--cyan); font-variant-numeric: tabular-nums; text-align: right; opacity: .8; }
+@keyframes bootline { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.meter.edition .meter-val { color: var(--cyan); }
+.meter.edition.ed-claude .meter-val { color: #ffb02e; }
+.cmd { display: flex; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0,0,0,.35); font-size: 12.5px; }
+.editions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.editions > div { border-top: 1px solid var(--line-2); padding-top: 10px; }
+.editions b { font: 600 14px var(--sc); color: var(--white); }
+.editions p { margin: 6px 0; }
+.card.wide { grid-column: 1 / -1; }
+.card.vault { border-color: rgba(72,224,255,.35); }
+.card.vault-locked { border-color: rgba(255,176,46,.45); }
+.welcome h2 { margin: 0 0 8px; font: 600 22px var(--sc); color: var(--white); }
+.welcome ul { margin: 10px 0 16px; padding-left: 18px; display: grid; gap: 6px; }
+
+.hud { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.hud[hidden] { display: none; }
+.hud-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hud-ring line { stroke-width: 2; stroke-linecap: round; }
+.hud-c { fill: none; stroke: rgba(72,224,255,.22); stroke-width: 1; }
+.hud-c.faint { stroke: rgba(72,224,255,.08); stroke-dasharray: 2 6; }
+.hud-cap { position: absolute; transform: translateX(-50%); white-space: nowrap; color: rgba(160,190,205,.7); font: 500 11.5px var(--sc); text-shadow: 0 0 6px rgba(6,8,11,.9); }
+.hud-panel { position: absolute; right: 14px; top: 58px; width: 196px; display: grid; gap: 2px; }
+.hud-cell { display: grid; padding: 6px 10px 7px; border-left: 2px solid rgba(72,224,255,.35); background: linear-gradient(90deg, rgba(72,224,255,.07), rgba(72,224,255,0)); }
+.hud-cell span { font: 500 11px var(--sc); color: var(--dim); }
+.hud-cell b { font: 600 13.5px var(--sc); color: var(--white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.hud-cell i { font: 400 11.5px var(--sc); font-style: normal; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-panel[hidden] { display: none; }
+@media (max-width: 820px) { .hud { display: none; } }
+@media (prefers-reduced-motion: reduce) { .boot-log li { animation: none; } }

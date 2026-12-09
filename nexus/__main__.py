@@ -1,4 +1,4 @@
-"""Command line: nexus serve | doctor | token | backup | migrate-mnemo."""
+"""Command line: nexus app | serve | doctor | token | backup | build-web | migrate-mnemo."""
 
 from __future__ import annotations
 
@@ -12,6 +12,11 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> None:
+    if sys.stdout is None or sys.stderr is None:  # pythonw (the Windows launcher) has no console
+        import os
+
+        sys.stdout = sys.stdout or open(os.devnull, "w")  # noqa: SIM115
+        sys.stderr = sys.stderr or open(os.devnull, "w")  # noqa: SIM115
     ap = argparse.ArgumentParser(prog="nexus", description="NEXUS: a local-first personal intelligence environment")
     ap.add_argument("--home", help="data folder (default ~/.nexus or $NEXUS_HOME)")
     sub = ap.add_subparsers(dest="cmd")
@@ -20,6 +25,9 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--port", type=int, default=7878)
     s.add_argument("--open", action="store_true", help="open the interface in a browser")
     s.add_argument("--fixture", action="store_true", help="enable the labelled test fixture so the pipeline runs without any API key")
+    ap_app = sub.add_parser("app", help="start NEXUS (if it is not already running) and open it in its own window")
+    ap_app.add_argument("--port", type=int, default=7878)
+    ap_app.add_argument("--fixture", action="store_true", help="enable the labelled test fixture")
     sub.add_parser("doctor", help="check the installation")
     sub.add_parser("token", help="print the local API token")
     b = sub.add_parser("backup", help="write an encrypted backup")
@@ -33,6 +41,15 @@ def main(argv: list[str] | None = None) -> None:
 
     from .app import Nexus
 
+    if cmd == "app":
+        from .launch import open_window, running
+
+        url = f"http://127.0.0.1:{a.port}/"
+        if running(url):
+            print(f"NEXUS is already running; opening it in its {open_window(url)}.", file=sys.stderr)
+            return
+        a.host, a.open, a.window = "127.0.0.1", False, True
+        cmd = "serve"
     if cmd == "serve":
         import uvicorn
 
@@ -47,7 +64,11 @@ def main(argv: list[str] | None = None) -> None:
             print("Test fixture enabled: answers are labelled '[Test fixture, not a model]'.", file=sys.stderr)
         url = f"http://{'127.0.0.1' if a.host in ('0.0.0.0', '::') else a.host}:{a.port}/"
         print(f"NEXUS {url}  (data in {nx.paths.home})", file=sys.stderr)
-        if a.open:
+        if getattr(a, "window", False):
+            from .launch import open_window
+
+            threading.Timer(1.0, lambda: print(f"Opened in its {open_window(url)}.", file=sys.stderr)).start()
+        elif a.open:
             threading.Timer(1.2, lambda: webbrowser.open(url)).start()
         uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
     elif cmd == "token":

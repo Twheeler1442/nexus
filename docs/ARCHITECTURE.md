@@ -2,6 +2,10 @@
 
 NEXUS separates presentation from intelligence. The browser interface talks only to a local FastAPI server. The server owns identity, permissions, state and tool execution; external models only ever receive a request NEXUS built for them, and can reach nothing on this computer.
 
+## Where it runs
+
+The same package runs as a local server (FastAPI on 127.0.0.1, opened in a tab or its own app window) or inside a browser tab on WebAssembly, where the interface calls the FastAPI app in-process through ASGI. The second is covered in [WEB.md](WEB.md); everything below applies to both.
+
 ## Request lifecycle
 
 ```mermaid
@@ -43,6 +47,8 @@ Every arrow is also an event. Events carry ids, sizes, counts, model names, dura
 | Voice | `voice.py` | ElevenLabs speech with character timings, ElevenLabs Scribe or OpenAI transcription |
 | Operations | `ops.py` | Schema and table browser, read-only SQL, backups (encrypted), restore tests, restore, export, privacy dashboard, metrics |
 | Server | `server.py` | REST routes with Pydantic validation, the WebSocket, host and token guards, CSP, OpenAPI at `/api/docs` |
+| Browser bridge | `browser.py` | Fetch transport for httpx, inline replacements for threads, the page host for claude.ai capabilities, in-process ASGI for REST and the event socket |
+| Launcher | `launch.py` | `nexus app`: a Chromium-family browser in app mode, or the default browser |
 
 ## Schema
 
@@ -93,5 +99,7 @@ Vanilla ES modules and three.js r165, no build step. `scene.js` owns one WebGL r
 | Face | `scripts/build_face_mesh.py`: MediaPipe canonical face, eye and inner-lip triangles removed, two Loop subdivisions, morph targets from landmark-anchored deformation fields | Morphs blended on the CPU each frame so surface, points and the original-topology wireframe move together; eyes are separate pivots that follow the pointer with small saccades |
 | Observatory | `network.js` | One point cloud for all clusters with per-cluster activity, colour, error and dim uniforms; filament lines inside clusters; four-strand Bézier trunks between modules; a pooled particle buffer for dots and trails; layouts for the observatory, cooperation and the anatomical placement inside the brain |
 | Knowledge graph | `graph3d.js` | Force layout of `/api/profile/graph`; after an answer, the items actually used (from `context_usage`) flash and receive dots |
+
+Post-processing (`vendor/post`, three.js r165): a render pass, a pass that drops NaN and infinite values, UnrealBloom with strength per view mode, tone mapping, and a pass that turns light into alpha so the canvas stays transparent. `hud.js` draws the telemetry ring (events per second over two minutes, from the stream) and readouts from measured values.
 
 Event mapping lives in `palette.js`: category colours from the specification, the region each event type lights, and module names.

@@ -8,6 +8,7 @@ top of this frozen layer, in the learners.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import zlib
@@ -83,10 +84,18 @@ class Encoder:
     """Frozen sentence encoder: unit-length 96-d vectors."""
 
     def __init__(self, path: Path | None = None, ngram_buckets: int = 1 << 15, seed: int = 7):
-        z = np.load(path or DATA / "vectors.npz")
-        self.vectors = z["vectors"].astype(np.float32)
-        self.rows = z["rows"].astype(np.int64)
-        self.vocab = {w: i for i, w in enumerate(str(z["words"]).split("\n"))}
+        if path is None and not (DATA / "vectors.npz").exists() and (DATA / "vectors.json").exists():
+            # the browser editions ship the same arrays as raw files (no archives on the page)
+            meta = json.loads((DATA / "vectors.json").read_text())
+            self.vectors = np.frombuffer((DATA / "vectors.f16").read_bytes(), np.float16).reshape(meta["shape"]).astype(np.float32)
+            self.rows = np.frombuffer((DATA / "vectors.rows").read_bytes(), np.uint16).astype(np.int64)
+            words = (DATA / "vectors.words.txt").read_text()
+        else:
+            z = np.load(path or DATA / "vectors.npz")
+            self.vectors = z["vectors"].astype(np.float32)
+            self.rows = z["rows"].astype(np.int64)
+            words = str(z["words"])
+        self.vocab = {w: i for i, w in enumerate(words.split("\n"))}
         self.dim = int(self.vectors.shape[1])
         rng = np.random.default_rng(seed)
         self.ngrams = (rng.standard_normal((ngram_buckets, self.dim)) / math.sqrt(self.dim)).astype(np.float32)

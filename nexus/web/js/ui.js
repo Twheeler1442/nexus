@@ -1,3 +1,4 @@
+import { saveFile } from "./runtime.js";
 // Small DOM helpers shared by every workspace.
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -121,6 +122,5 @@ export function confirm2(btn, label, fn) {
 }
 
 export function download(name, blob) {
-  const a = h("a", { href: URL.createObjectURL(blob), download: name });
-  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  saveFile(name, blob).catch((e) => toast(`Not saved: ${e.message || e}`, "err"));
 }

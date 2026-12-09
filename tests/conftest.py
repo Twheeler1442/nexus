@@ -28,13 +28,19 @@ ANTHROPIC_SSE = [
     ("message_stop", {"type": "message_stop"}),
 ]
 GEMINI_SSE = [
-    {"candidates": [{"content": {"parts": [{"text": "PRIVATE THOUGHT", "thought": True}, {"text": "Hello"}], "role": "model"}}],
-     "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 1}},
+    {
+        "candidates": [{"content": {"parts": [{"text": "PRIVATE THOUGHT", "thought": True}, {"text": "Hello"}], "role": "model"}}],
+        "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 1},
+    },
     {"candidates": [{"content": {"parts": [{"text": " from Gemini"}]}, "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 3}},
 ]
 PERPLEXITY_SSE = [
-    {"model": "sonar-pro", "choices": [{"delta": {"content": "Sources say X [1] and Y [2]."}}], "citations": ["https://a.example/x", "https://b.example/y"],
-     "search_results": [{"title": "Source A", "url": "https://a.example/x", "date": "2026-11-01"}, {"title": "Source B", "url": "https://b.example/y"}]},
+    {
+        "model": "sonar-pro",
+        "choices": [{"delta": {"content": "Sources say X [1] and Y [2]."}}],
+        "citations": ["https://a.example/x", "https://b.example/y"],
+        "search_results": [{"title": "Source A", "url": "https://a.example/x", "date": "2026-11-01"}, {"title": "Source B", "url": "https://b.example/y"}],
+    },
     {"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 12, "completion_tokens": 9, "cost": {"total_cost": 0.0061}}},
 ]
 

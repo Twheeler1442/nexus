@@ -41,7 +41,7 @@ def test_sensitive_needs_an_explicit_allow_for_that_provider(make, wire):
     a = nx.profile.add_attribute("health", "condition", "seasonal allergies", local_only=False)
     assert a["sensitivity"] == "sensitive"
     ask(nx, "Any tips for my seasonal allergies this spring?", mode="manual", provider_id="openai", model_id="gpt-5.5")
-    assert "seasonal allergies\"" not in wire.bodies("api.openai.com")[-1].split("<context>")[-1]
+    assert 'seasonal allergies"' not in wire.bodies("api.openai.com")[-1].split("<context>")[-1]
     nx.profile.add_permission("openai", "allow", category_id="health")
     t = ask(nx, "Any tips for my seasonal allergies this spring?", mode="manual", provider_id="openai", model_id="gpt-5.5")
     assert "condition: seasonal allergies" in wire.bodies("api.openai.com")[-1]

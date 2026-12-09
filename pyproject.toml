@@ -36,7 +36,7 @@ nexus = "nexus.__main__:main"
 include = ["nexus*"]
 
 [tool.setuptools.package-data]
-nexus = ["data/*.npz", "web/*.html", "web/*.js", "web/*.css", "web/js/*.js", "web/js/ws/*.js", "web/assets/*", "web/vendor/*", "web/vendor/fonts/*"]
+nexus = ["data/*.npz", "web/*.html", "web/*.js", "web/*.css", "web/js/*.js", "web/js/ws/*.js", "web/assets/*", "web/vendor/*", "web/vendor/fonts/*", "web/vendor/post/*", "web/icons/*", "web/*.webmanifest"]
 
 [tool.ruff]
 line-length = 170

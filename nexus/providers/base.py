@@ -49,10 +49,14 @@ class ChatResult:
     response_bytes: int = 0
 
 
+# Prefix the browser editions' fetch transport puts on a request the browser refused (CORS, mixed content, offline).
+BLOCKED = "blocked_by_browser:"
+
+
 class ProviderError(Exception):
     def __init__(self, kind: str, message: str, status: int | None = None):
         super().__init__(message)
-        self.kind = kind  # auth | rate_limit | timeout | server | bad_request | network | cancelled | not_configured | budget
+        self.kind = kind  # auth | rate_limit | timeout | server | bad_request | network | blocked | cancelled | not_configured | budget
         self.status = status
 
     @property
@@ -143,6 +147,8 @@ class Provider:
             except httpx.TimeoutException as e:
                 raise ProviderError("timeout", f"timed out: {type(e).__name__}") from e
             except httpx.HTTPError as e:
+                if str(e).startswith(BLOCKED):
+                    raise ProviderError("blocked", str(e)[len(BLOCKED) :].strip()) from e
                 raise ProviderError("network", f"network error: {type(e).__name__}") from e
         raise ProviderError("bad_request", "parameters rejected repeatedly")
 

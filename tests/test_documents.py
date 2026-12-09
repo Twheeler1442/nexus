@@ -36,8 +36,9 @@ def pdf_bytes(pages):
     for text in pages:
         page = w.add_blank_page(612, 792)
         if text:
-            font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
-                                     NameObject("/BaseFont"): NameObject("/Helvetica")})
+            font = DictionaryObject(
+                {NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"), NameObject("/BaseFont"): NameObject("/Helvetica")}
+            )
             page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): w._add_object(font)})})
             s = DecodedStreamObject()
             s.set_data(f"BT /F1 12 Tf 72 700 Td ({text}) Tj ET".encode())
