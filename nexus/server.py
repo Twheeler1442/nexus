@@ -17,6 +17,7 @@ import re
 from pathlib import Path
 from typing import Any, Literal
 
+import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -300,6 +301,19 @@ class ConfirmIn(BaseModel):
     confirm: str
 
 
+class RelayAnswerIn(BaseModel):
+    text: str = Field(min_length=1, max_length=400_000)
+
+
+class SessionsOpenIn(BaseModel):
+    provider_ids: list[str] = Field(min_length=1, max_length=10)
+
+
+class OAuthIn(BaseModel):
+    code: str = Field(min_length=4, max_length=2000)
+    verifier: str = Field(min_length=43, max_length=128)
+
+
 class VaultIn(BaseModel):
     passphrase: str = Field(min_length=1, max_length=500)
 
@@ -525,6 +539,65 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
         except ValueError as e:
             err(e, 423)
         return {"ok": True}
+
+    # ------------------------------------------------------- chat sessions: the relay for keyless chatbots
+    @app.get("/api/relays")
+    async def relays():
+        return nx.relays.list()
+
+    @app.post("/api/relays/{rid}/answer")
+    async def relay_answer(rid: str, body: RelayAnswerIn):
+        try:
+            nx.relays.answer(rid, body.text)
+        except KeyError as e:
+            err(e, 404)
+        except ValueError as e:
+            err(e)
+        return {"ok": True}
+
+    @app.post("/api/relays/{rid}/skip")
+    async def relay_skip(rid: str):
+        try:
+            nx.relays.skip(rid)
+        except KeyError as e:
+            err(e, 404)
+        return {"ok": True}
+
+    @app.post("/api/sessions/open")
+    async def sessions_open(body: SessionsOpenIn):
+        """Local edition: open your chat sites in their own windows beside NEXUS, in your browser, with your sign-ins."""
+        if nx.edition != "local":
+            err(ValueError("open the chats from the page in this edition"))
+        from .launch import open_window
+
+        opened = []
+        for pid in body.provider_ids:
+            row = nx.db.one("SELECT label, base_url FROM providers WHERE provider_id = ? AND kind = 'relay'", (pid,))
+            if row and str(row["base_url"]).startswith("https://"):
+                open_window(row["base_url"])
+                opened.append(row["label"])
+        return {"opened": opened}
+
+    @app.post("/api/providers/openrouter/oauth")
+    async def openrouter_oauth(body: OAuthIn):
+        """Connect OpenRouter without copying a key: exchange the one-time code from its sign-in page for a key."""
+        try:
+            r = await nx.client.post(
+                "https://openrouter.ai/api/v1/auth/keys",
+                json={"code": body.code.strip(), "code_verifier": body.verifier, "code_challenge_method": "S256"},
+                timeout=20,
+            )
+        except httpx.HTTPError as e:
+            err(ValueError(f"could not reach OpenRouter: {str(e)[:160]}"), 502)
+        if r.status_code >= 400 or not (r.json() or {}).get("key"):
+            err(ValueError(f"OpenRouter refused the code ({r.status_code}). Codes work once and expire after 10 minutes."), 400)
+        try:
+            nx.registry.set_key("openrouter", r.json()["key"])
+        except ValueError as e:
+            err(e, 423)
+        nx.registry.update("openrouter", enabled=True)
+        nx.db.audit("user", "provider.oauth", "openrouter", "connected")
+        return await nx.registry.test("openrouter")
 
     # ------------------------------------------------------------------- key vault (browser editions only)
     @app.get("/api/vault")

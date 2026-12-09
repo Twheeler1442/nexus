@@ -16,6 +16,7 @@ from .index import SearchIndex
 from .orchestrator import Orchestrator
 from .profile import Profile
 from .providers import Registry
+from .relay import RelayHub
 from .research import Research
 from .routing import Budget, Router
 from .secretstore import SecretStore
@@ -76,6 +77,8 @@ class Nexus:
         self.bus = EventBus(self.db)
         self.client = client or httpx.AsyncClient(follow_redirects=False, limits=httpx.Limits(max_connections=20, max_keepalive_connections=10))
         self.registry = Registry(self.db, self.secrets, self.client)
+        self.relays = RelayHub(self.bus, float(self.db.setting("relay.timeout_min") or 30) * 60)
+        self.registry.relays = self.relays
         self.index = SearchIndex(self.db, encoder())
         self.profile = Profile(self.db, self.index)
         self.memory = Memory(self.db, self.index)

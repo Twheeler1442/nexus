@@ -55,3 +55,9 @@ Each entry: what was decided, why, and what it costs.
 **A high-detail brain only where it pays.** The 380,000-face mesh (8 MB) loads on desktops with 8 or more cores and 8 GB or more of memory at high quality; others get the 180,000-face mesh. Point brightness is scaled so both look the same.
 
 **`nexus app` opens a Chromium app window instead of bundling a browser engine.** Electron or a webview wrapper would add hundreds of megabytes and a second build per platform; Chrome, Edge, Brave or Chromium in app mode gives a window without browser chrome, and the default browser is the fallback.
+
+**Chat subscriptions through a relay, not browser automation or Electron.** Driving chatgpt.com or gemini.google.com with Playwright, an extension or an embedded browser would let NEXUS use subscriptions without keys, but the consumer terms of those services rule out scripted access, accounts that do it get flagged, the scripts break with each redesign, and Google refuses sign-in inside embedded browsers. NEXUS does everything except the two actions that would be scripted: it builds the message (instructions plus only the context the privacy rules allow), opens the chat in your own browser, where you are already signed in, and waits for the reply you paste. Everything downstream (councils, critique, synthesis, memory, events, the ledger) treats that reply like any model answer.
+
+**Chat sessions are never picked silently.** A relay waits on a person, so automatic routing skips it whenever another model is connected, and a council prefers a member that answers by itself for its synthesis.
+
+**OpenRouter's PKCE sign-in as the no-copy key.** It is the one widely used provider whose sign-in hands an app its own key, so "Connect with OpenRouter" gives every automatic feature without pasting anything; the code is single-use and the key goes straight into the secret store.

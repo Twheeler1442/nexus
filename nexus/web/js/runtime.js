@@ -45,8 +45,18 @@ export function start() {
     const selfHosted = document.documentElement.dataset.pyodide === "self";
     try { worker = new Worker(new URL("./js/worker.js", document.baseURI), { type: "module" }); }
     catch (e) { reject(new Error(`This browser cannot start the NEXUS worker: ${e.message}`)); return; }
+    // a boot that stops producing news says so, instead of looking frozen
+    let lastNews = performance.now(), stage = "starting", done = false;
+    const watch = setInterval(() => {
+      if (done) return clearInterval(watch);
+      const s = Math.round((performance.now() - lastNews) / 1000);
+      if (s >= 30) emit({ t: "progress", stage, detail: `No progress for ${s} s while loading ${stage}. Check the connection, or reload to retry.`, frac: 0.05, stall: true });
+    }, 10000);
     worker.onmessage = (e) => {
       const m = e.data;
+      lastNews = performance.now();
+      if (m.t === "progress" && !m.stall) stage = m.detail;
+      if (m.t === "ready" || m.t === "fatal") done = true;
       if (m.t === "progress" || m.t === "bytes") emit(m);
       else if (m.t === "ready") { info.summary = m.summary; info.persistent = m.summary.persistent; emit(m); resolve(m.summary); }
       else if (m.t === "fatal") { emit(m); reject(new Error(m.message)); }

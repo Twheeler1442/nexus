@@ -57,6 +57,8 @@ REGISTER = [
     ("Editions", "Provider calls straight from the browser", "partial", "Works for providers that accept calls from web pages; the rest are reported as blocked"),
     ("Editions", "Research page excerpts in the browser", "partial", "Most sites refuse to be read by other pages; excerpts work on the local edition"),
     ("Editions", "Move data between copies with plain backups", "implemented", "Download, bring in, restore test, restore"),
+    ("Models", "Chat subscriptions without API keys (ChatGPT, Claude, Gemini, Perplexity, Grok, DeepSeek)", "implemented", "Relay: you paste; never scripted"),
+    ("Models", "Connect with OpenRouter (sign-in instead of a pasted key)", "implemented", "Verified against its documented flow; needs your account to try live"),
     ("Voice", "ElevenLabs speech with character-timed lip sync", "implemented", "Needs an ElevenLabs key and voice"),
     ("Voice", "Transcription by ElevenLabs Scribe or OpenAI; browser fallback", "implemented", ""),
     ("Voice", "Hands-free listening with voice activity detection and barge-in", "partial", "Energy-based detection in the browser"),

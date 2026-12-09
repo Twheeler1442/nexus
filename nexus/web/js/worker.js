@@ -33,6 +33,42 @@ async function fetchBytes(url, label) {
   return out;
 }
 
+// Every file the Python runtime loads goes through here: byte progress for the boot log, and on hosts that refuse
+// archives (claude.ai) the .zip and .whl files are read from their base64 copies (X.b64.json) and handed over unchanged.
+function wrapFetch(base, packed) {
+  const real = self.fetch.bind(self);
+  let got = 0;
+  self.fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : String(input.url || input);
+    if (!url.startsWith(base)) return real(input, init);
+    const name = url.slice(base.length).split("?")[0];
+    const isPacked = packed && /\.(zip|whl)$/.test(name);
+    // a packed file is not the bytes the integrity hash names, so the hash is checked after unpacking instead
+    const integrity = isPacked && init && init.integrity;
+    const opts = integrity ? Object.fromEntries(Object.entries(init).filter(([k]) => k !== "integrity")) : init;
+    const r = await real(isPacked ? url + ".b64.json" : input, opts);
+    if (!r.ok) return r;
+    const reader = r.body.getReader(); const parts = []; let n = 0, last = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); n += value.length; got += value.length;
+      if (got - last > 524288) { last = got; post({ t: "bytes", label: "Python runtime and packages", got, total: 0 }); }
+    }
+    let bytes = new Uint8Array(n); let o = 0;
+    for (const p of parts) { bytes.set(p, o); o += p.length; }
+    if (isPacked) bytes = b64(JSON.parse(new TextDecoder().decode(bytes)));
+    if (integrity && integrity.startsWith("sha256-")) {
+      const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      let bin = ""; for (const c of d) bin += String.fromCharCode(c);
+      if ("sha256-" + btoa(bin) !== integrity) throw new TypeError(`integrity check failed for ${name}`);
+    }
+    const type = name.endsWith(".wasm") ? "application/wasm" : name.endsWith(".mjs") || name.endsWith(".js") ? "text/javascript" : name.endsWith(".json") ? "application/json" : "application/octet-stream";
+    post({ t: "bytes", label: "Python runtime and packages", got, total: 0 });
+    return new Response(bytes, { status: 200, headers: { "Content-Type": type } });
+  };
+}
+
 function b64(s) { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
 
 function syncfs(populate) {
@@ -51,6 +87,7 @@ async function init(c) {
   cfg = c;
   const t0 = performance.now();
   progress("runtime", "Python runtime (WebAssembly)", 0.04);
+  wrapFetch(cfg.pyBase, cfg.packed);
   const { loadPyodide } = await import(cfg.pyBase + "pyodide.mjs");
   py = await loadPyodide({ indexURL: cfg.pyBase, stdout: () => {}, stderr: (s) => console.warn("[py]", s) });
   progress("runtime", `CPython ${py.version} ready in ${Math.round(performance.now() - t0)} ms`, 0.22);
@@ -114,6 +151,11 @@ async function http(m) {
     post({ t: "http", id: m.id, status: 500, headers: [["content-type", "application/json"]], error: String(e && e.message || e) });
   }
 }
+
+// Before the backend is up, any uncaught failure ends the boot with its message instead of leaving it waiting.
+const bootFail = (msg) => { if (!bridge) post({ t: "fatal", message: String(msg).slice(0, 300) }); };
+self.addEventListener("error", (e) => bootFail(e.message || "the worker stopped"));
+self.addEventListener("unhandledrejection", (e) => bootFail((e.reason && (e.reason.message || e.reason)) || "a load failed"));
 
 onmessage = async (e) => {
   const m = e.data;

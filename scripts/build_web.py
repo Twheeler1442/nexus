@@ -1,7 +1,7 @@
 """Build a browser edition of NEXUS: a static folder that runs the whole backend in the visitor's tab.
 
     python scripts/build_web.py                       # web edition in dist/web, Pyodide from its CDN
-    python scripts/build_web.py --edition claude      # the claude.ai artifact edition in dist/claude
+    python scripts/build_web.py --edition claude --fetch-pyodide   # the claude.ai artifact edition, runtime included
     python scripts/build_web.py --pyodide-dir DIR     # self-host Pyodide: DIR holds pyodide.mjs, the wasm, stdlib and wheels
 
 The interface files are copied unchanged; the Python package (minus the interface) and its pure-Python dependencies
@@ -136,7 +136,7 @@ def pack_binaries(out: Path) -> list[str]:
     """claude.ai serves only listed file types: other binaries become base64 inside JSON, other text becomes .txt."""
     packed = []
     for f in sorted(p for p in out.rglob("*") if p.is_file()):
-        if f.suffix in SERVED or f.name == ".nojekyll" or f.relative_to(out).parts[0] == "pyodide":
+        if f.suffix in SERVED or f.name == ".nojekyll":
             continue
         raw = f.read_bytes()
         try:

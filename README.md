@@ -34,6 +34,20 @@ python -m nexus serve --open              # or as a tab in your browser
 
 Then open the **Model lab**, paste a key for any provider, press **Test connection** (it lists the provider's models for free, or makes one tiny billed call for Perplexity), and turn the fixture off. Docker: `docker compose up` (published on 127.0.0.1 only; `docker compose exec nexus nexus token` prints the API token). `make web` builds and serves the browser edition locally; `make test`, `make lint`, `make assets` (rebuild the meshes), `python -m nexus doctor`.
 
+## Chatbots with or without API keys
+
+Every model can be reached three ways, and you can mix them in one council:
+
+| Connection | Needs | How it works |
+|---|---|---|
+| **Your chat subscription** (ChatGPT, Claude, Gemini, Perplexity, Grok, DeepSeek) | Nothing but being signed in | NEXUS prepares the message with the assistant's instructions and only the context your privacy rules allow. A dock asks you to copy it, opens the chat (on your computer, in its own window beside NEXUS), and takes the reply you paste back. From there it is an ordinary answer: remembered, critiqued, synthesised, shown in the observatory, $0 in the ledger. |
+| **API key** | A key, pasted once | Fully automatic, streamed, every mode including research and agents. |
+| **No-key alternatives** | Varies | Claude through the claude.ai edition, local models through Ollama, and **Connect with OpenRouter**, which signs you in and returns a key without copying one (OpenRouter also lists free models). |
+
+![A request waiting on the user's ChatGPT chat: copy the prepared message, paste the reply back](docs/img/relay.png)
+
+NEXUS never types into or reads from the chat sites by itself. Their consumer terms rule out scripted use, accounts that do it get flagged, and the scripts break whenever a site changes, so the copy and the paste stay yours. Automatic routing uses a chat subscription only when nothing else is connected; pick one in Manual or Council mode, and in a council a member that answers by itself writes the synthesis.
+
 ## What it does
 
 | Area | What you get | How it is kept honest |
@@ -91,7 +105,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The browser editions: [do
 
 ## Is it real?
 
-**70 tests**, all offline, plus a headless-Chrome run of the browser editions (boot, a chat, persistence across a reload, the claude.ai path with a stand-in for the page's Claude). Provider adapters are exercised against recorded wire formats (server-sent events with usage, thinking blocks, Gemini thought parts, Perplexity citations and reported cost, 401 and 429 errors, network failures), and the acceptance criteria from the specification are tests:
+**75 tests**, all offline, plus a headless-Chrome run of the browser editions (boot, a chat, persistence across a reload, the claude.ai path with a stand-in for the page's Claude). Provider adapters are exercised against recorded wire formats (server-sent events with usage, thinking blocks, Gemini thought parts, Perplexity citations and reported cost, 401 and 429 errors, network failures), and the acceptance criteria from the specification are tests:
 
 | Acceptance criterion | Test |
 |---|---|
@@ -104,6 +118,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The browser editions: [do
 | Import CSV and multi-sheet Excel, parse PDFs, export | `test_documents.py` (SQL over imported tables, cached Excel values noted, scanned page reported unread) and the export zip |
 | Approved workflow | agent plan waits for approval, then runs its steps |
 | Backup and restore | encrypted backup, restore test, restore with a safety copy; a plain backup moves between copies (`test_editions.py`) |
+| Keyless chatbots | a chat session answers through the relay with local-only items withheld at $0, routing uses chat sessions only when named or when nothing else is connected, a council mixes an API model and a chat, skipping does not retry, OpenRouter connects from a one-time code (`test_relay.py`) |
 | Browser editions | the passphrase vault, a locked vault reported as locked, Claude through the page withholding local-only items at zero cost, and the in-process ASGI bridge serving the API and event socket (`test_editions.py`) |
 
 What needs your keys to verify: live calls to each provider (and, in the browser, whether each provider accepts calls from web pages), ElevenLabs speech and transcription. Everything else runs here. Full register: [docs/STATUS.md](docs/STATUS.md) (42 implemented, 4 partial, 1 not configured (OCR), 5 planned: code sandbox, workflow builder and integrations, evaluation datasets, more file formats, external databases).
@@ -119,7 +134,7 @@ nexus/web/          the interface: js/scene.js (view), brain.js, face.js, networ
 nexus/web/assets/   brain.bin (from MNI ICBM 152), face.bin (from MediaPipe), built by scripts/
 scripts/            build_web.py (browser editions), build_brain_mesh.py, build_face_mesh.py
 install.sh, .ps1    one-line installers with launchers
-tests/              70 tests, recorded provider wire formats in conftest.py
+tests/              75 tests, recorded provider wire formats in conftest.py
 docs/               ARCHITECTURE, WEB, DECISIONS, PRIVACY, DEMO, STATUS
 third_party/        source face models and licence texts
 ```

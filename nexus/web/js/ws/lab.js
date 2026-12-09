@@ -2,6 +2,7 @@
 // preview, and side-by-side comparison. Parameters and routing personalise behaviour; they never change model weights.
 import { confirm2, dot, field, fmt, guard, h, input, mount, select, table, tabs, toast } from "../ui.js";
 import { vaultCard } from "../editions.js";
+import { openRouterStart } from "../relay.js";
 import { EDITION } from "../runtime.js";
 
 let ctx, tab = "providers", root;
@@ -17,6 +18,13 @@ export async function render(r, c) {
 }
 
 function draw(body) { return { providers, models, params, routing, compare }[tab](body); }
+
+function orConnect() {
+  // OpenRouter's sign-in sends you back here with a one-time code, which the backend exchanges for a key
+  const go = async () => { const { url } = await openRouterStart(); location.href = url; };
+  return h("div", { class: "card-sub" }, h("p", { class: "note" }, "Or connect without copying a key: sign in to OpenRouter and approve NEXUS. OpenRouter also lists free models."),
+    h("div", { class: "row" }, h("button", { class: "btn primary", onclick: go }, "Connect with OpenRouter")));
+}
 
 async function providers(body) {
   const list = await api().get("/api/providers");
@@ -46,6 +54,8 @@ async function providers(body) {
       h("div", { class: "row" }, dot(state), h("b", { class: "grow" }, p.label), p.chat || p.provider_id === "elevenlabs" ? h("label", { class: "tog" }, enabled, "Enabled") : null),
       h("p", {}, p.role),
       p.provider_id === "fixture" ? h("p", { class: "note warn" }, "Not a model. It answers \"[Test fixture, not a model]\" so you can try routing, retrieval, budgets and the visuals without a key. Its events are drawn hollow.") : null,
+      p.kind === "relay" ? h("p", { class: "note" }, "No key. NEXUS prepares each message with your context, you paste it into this chat where you are signed in and paste the reply back. Pick it in Manual or Council mode; automatic routing uses it only when nothing else is connected. ", h("a", { href: p.base_url, target: "_blank", rel: "noopener" }, "Open the chat")) : null,
+      p.provider_id === "openrouter" && EDITION !== "claude" && !p.has_key ? orConnect() : null,
       p.needs_key ? h("div", { class: "row" }, key, h("button", { class: "btn", onclick: async () => { if (!key.value) return; await guard(() => api().put(`/api/providers/${p.provider_id}/key`, { key: key.value }), "Key saved securely"); key.value = ""; providers(body); ctx.refresh(); } }, "Save key"),
         p.has_key ? confirm2(h("button", { class: "btn" }, "Remove"), "Remove key?", async () => { await guard(() => api().del(`/api/providers/${p.provider_id}/key`), "Key removed"); providers(body); ctx.refresh(); }) : null) : null,
       ["custom", "ollama", "openrouter"].includes(p.kind) ? h("div", { class: "row" }, base, h("button", { class: "btn", onclick: () => guard(() => api().patch(`/api/providers/${p.provider_id}`, { base_url: base.value }), "Saved") }, "Set URL")) : null,
@@ -54,7 +64,12 @@ async function providers(body) {
         p.recent && p.recent.n ? h("span", { class: "note" }, `${p.recent.n} recent calls · ${Math.round((p.recent.ok || 0) * 100)}% ok · ${fmt.ms(p.recent.lat)}`) : null),
       p.last_error ? h("p", { class: "note warn" }, p.last_error) : null, out);
   });
-  mount(body, vault, h("p", { class: "note" }, "A test lists the provider's models (free) where the provider has a model list; Perplexity has none, so its test is a one-token search billed at a fraction of a cent. Status comes only from real tests: nothing is shown as connected until it answered."),
+  const relays = list.filter((p) => p.kind === "relay");
+  const sessions = h("div", { class: "card wide" }, h("h3", {}, "Your chat subscriptions, no API keys"),
+    h("p", {}, "ChatGPT, Claude, Gemini, Perplexity, Grok and DeepSeek can take part through the chats you are already signed into. Tick Enabled on the ones you use, then choose them in Manual or Council mode. NEXUS builds each message, including only the context your privacy rules allow, and waits while you paste it in and paste the reply back. It never types into or scrapes those sites: their terms forbid scripted use and accounts that do it get flagged."),
+    EDITION === "local" ? h("button", { class: "btn", onclick: async () => { const ids = relays.filter((p) => p.enabled).map((p) => p.provider_id); if (!ids.length) return toast("Enable a chat first", true); const r = await guard(() => api().post("/api/sessions/open", { provider_ids: ids })); if (r) toast(`Opened ${r.opened.join(", ")} beside NEXUS`); } }, "Open my enabled chats beside NEXUS")
+      : h("p", { class: "note" }, "Each waiting request has a button that copies the message and opens that chat in a new tab."));
+  mount(body, vault, sessions, h("p", { class: "note" }, "A test lists the provider's models (free) where the provider has a model list; Perplexity has none, so its test is a one-token search billed at a fraction of a cent. Status comes only from real tests: nothing is shown as connected until it answered."),
     h("div", { class: "cards" }, cards));
 }
 

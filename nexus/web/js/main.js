@@ -6,6 +6,7 @@ import { $, $$, fmt, h, toast } from "./ui.js";
 import { Voice } from "./voice.js";
 import { badge, welcome } from "./editions.js";
 import { HUD } from "./hud.js";
+import { openRouterFinish, RelayDock } from "./relay.js";
 import { EDITION, IN_BROWSER, info as runtimeInfo, onRuntime, start as startRuntime } from "./runtime.js";
 
 const S = { state: null, providers: [], usable: [], agents: [], settings: {}, events: [], prefs: {} };
@@ -146,8 +147,8 @@ async function start() {
   if (IN_BROWSER) {
     boot(0.02, EDITION === "claude" ? "Starting the NEXUS backend inside this claude.ai page" : "Starting the NEXUS backend in this tab, no server involved");
     const off = onRuntime((ev) => {
-      if (ev.t === "progress") boot(0.02 + ev.frac * 0.55, ev.detail);
-      else if (ev.t === "bytes" && ev.total) boot(null, `${ev.label}: ${fmt.bytes(ev.got)} of ${fmt.bytes(ev.total)}`, false);
+      if (ev.t === "progress") boot(ev.stall ? null : 0.02 + ev.frac * 0.55, ev.detail, !ev.stall);
+      else if (ev.t === "bytes") boot(null, `${ev.label}: ${fmt.bytes(ev.got)}${ev.total ? ` of ${fmt.bytes(ev.total)}` : " downloaded"}`, false);
     });
     try { await startRuntime(); } catch (e) { boot(0.02, `The in-browser backend could not start: ${e.message}`); return; } finally { off(); }
     const s = runtimeInfo.summary;
@@ -197,6 +198,13 @@ async function start() {
   };
   live.on((m) => S.command.onMessage(m));
   if (S.view && S.view.renderer) { S.hud = new HUD($("#stage"), S); S.hud.setState(st); live.on((m) => S.hud.onMessage(m)); }
+  S.relays = new RelayDock(ctx);
+  live.on((m) => { if (m.kind === "relay" || m.kind === "relay_done") S.relays.onMessage(m); });
+  const orCode = new URLSearchParams(location.search).get("code");
+  if (orCode) {
+    history.replaceState(null, "", location.pathname);
+    openRouterFinish(api, orCode).then((r) => { toast(r.ok ? "OpenRouter connected: its models, including the free ones, are now usable" : `OpenRouter: ${r.error}`, !r.ok); refreshState(); }, (e) => toast(`OpenRouter: ${e.message}`, true));
+  }
   live.connect();
   setInterval(() => refreshState().catch(() => {}), 20000);
   $("#app").classList.remove("booting");

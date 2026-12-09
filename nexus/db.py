@@ -385,6 +385,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "assistant.name": "NEXUS",
     "assistant.tone": "Direct, precise and warm. Short answers unless depth is asked for.",
     "assistant.instructions": "",
+    "relay.timeout_min": 30,
     "capture.mode": "review",  # off | review | auto_stated
     "capture.sensitive": False,
     "capture.excluded_topics": [],

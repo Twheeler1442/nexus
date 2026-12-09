@@ -42,7 +42,7 @@ class Budget:
     def prices(self, pid: str, mid: str) -> tuple[float, float, str]:
         pin, pout, src = self.registry.price(pid, mid)
         row = self.db.one("SELECT is_local, kind FROM providers WHERE provider_id = ?", (pid,))
-        if row and (row["is_local"] or row["kind"] in ("fixture", "claude_page")):
+        if row and (row["is_local"] or row["kind"] in ("fixture", "claude_page", "relay")):
             return 0.0, 0.0, "none"
         if pin is None:
             return float(self.db.setting("budget.assumed_in_per_mtok")), float(self.db.setting("budget.assumed_out_per_mtok")), "assumed"
@@ -157,8 +157,13 @@ class Router:
         prefs = self.db.setting("routing.preferences", {}) or {}
         preferred = prefs.get(kind) or ROLE_PREFERENCE.get(kind, [])
         out = []
-        for m in self.registry.usable():
+        usable = self.registry.usable()
+        # a chat session waits for you to paste: routing picks one only when you name it, or when nothing else is connected
+        automatic_ok = not any(m["kind"] != "relay" for m in usable)
+        for m in usable:
             if only and m["provider_id"] not in only:
+                continue
+            if m["kind"] == "relay" and not only and not automatic_ok:
                 continue
             caps = set(m["capabilities"])
             if "fixture" in caps:
@@ -171,6 +176,8 @@ class Router:
                 cap = 0.1  # can answer, but cannot search
             else:
                 cap = 0.4
+            if m["kind"] == "relay":
+                cap *= 0.6  # among picked models, one that answers by itself goes first (a council's synthesis, say)
             rel, lat = self.stats(m["provider_id"], m["model_id"])
             est = self.budget.estimate(m["provider_id"], m["model_id"], request_chars, max_out)
             cost = 1.0 - min(1.0, est / 0.05)

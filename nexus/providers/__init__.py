@@ -15,6 +15,7 @@ import re
 import httpx
 
 from ..db import Database, now
+from ..relay import SESSIONS
 from ..secretstore import SecretStore
 from .anthropic import Anthropic
 from .base import ChatRequest, ChatResult, Provider, ProviderError, estimate_tokens
@@ -22,10 +23,11 @@ from .claude_page import ClaudePage
 from .fixture import Fixture
 from .gemini import Gemini
 from .openai_compat import OpenAICompatible
+from .relay import Relay
 
 __all__ = ["Registry", "Provider", "ProviderError", "ChatRequest", "ChatResult", "estimate_tokens", "CATALOG"]
 
-CHAT_KINDS = {"claude_page", "openai", "anthropic", "gemini", "perplexity", "openrouter", "deepseek", "mistral", "xai", "ollama", "custom", "fixture"}
+CHAT_KINDS = {"relay", "claude_page", "openai", "anthropic", "gemini", "perplexity", "openrouter", "deepseek", "mistral", "xai", "ollama", "custom", "fixture"}
 
 # provider_id, kind, label, base_url, is_local, role, default model
 CATALOG = [
@@ -42,6 +44,10 @@ CATALOG = [
     ("fixture", "fixture", "Test fixture (not a model)", "", 1, "Exercises the pipeline without a key. Labelled everywhere.", "fixture-echo"),
     ("elevenlabs", "elevenlabs", "ElevenLabs", "https://api.elevenlabs.io/v1", 0, "Speech generation and transcription", None),
 ]
+CATALOG += [
+    (pid, "relay", label, url, 0, "Your signed-in chat, no API key: NEXUS prepares each message, you paste the reply back", pid.removesuffix("_web") + "-chat")
+    for pid, (label, url) in SESSIONS.items()
+]
 
 # provider_id, model_id, capabilities, input $/Mtok, output $/Mtok (None = unknown, the budget assumes a high price)
 MODEL_SEEDS = [
@@ -54,7 +60,7 @@ MODEL_SEEDS = [
     ("perplexity", "sonar", ["web", "fast", "cheap"], 1.00, 1.00),
     ("perplexity", "sonar-pro", ["web", "research"], 3.00, 15.00),
     ("fixture", "fixture-echo", ["fixture"], 0.0, 0.0),
-]
+] + [(pid, pid.removesuffix("_web") + "-chat", ["general", "writing", "reasoning", "code", "review", "synthesis", "chat_session"], 0.0, 0.0) for pid in SESSIONS]
 
 # Only in the claude.ai edition: Claude reached through the page's own capability, no key, billed to the viewer's plan.
 PAGE_PROVIDER = ("claude_page", "claude_page", "Claude (through claude.ai)", "", 0, "Claude via this claude.ai page: no key, your Claude plan", "claude-page-default")
@@ -86,7 +92,7 @@ class Registry:
             for pid, kind, label, url, local, role, default in CATALOG + ([PAGE_PROVIDER] if page else []):
                 c.execute(
                     "INSERT OR IGNORE INTO providers(provider_id, kind, label, base_url, is_local, role, default_model, created_at, status) VALUES (?,?,?,?,?,?,?,?,?)",
-                    (pid, kind, label, url, local, role, default, t, "untested" if pid in {"fixture", "ollama"} else "not_configured"),
+                    (pid, kind, label, url, local, role, default, t, "untested" if kind in {"fixture", "ollama", "relay"} else "not_configured"),
                 )
             for pid, mid, caps, pin, pout in MODEL_SEEDS + (PAGE_MODELS if page else []):
                 c.execute(
@@ -119,6 +125,8 @@ class Registry:
             return Fixture(*args, is_local=True)
         if kind == "claude_page":
             return ClaudePage(*args, is_local=False)
+        if kind == "relay":
+            return Relay(*args, is_local=False, hub=getattr(self, "relays", None), label=r["label"])
         if kind in CHAT_KINDS:
             if not r["base_url"]:
                 raise ProviderError("not_configured", f"{pid}: set a base URL first")
@@ -130,7 +138,7 @@ class Registry:
         for r in rows:
             r["has_key"] = self.secrets.has(self.secret_name(r["provider_id"]))
             r["key_hint"] = self.secrets.hint(self.secret_name(r["provider_id"])) if r["has_key"] else None
-            r["needs_key"] = r["kind"] not in {"fixture", "ollama", "claude_page"}
+            r["needs_key"] = r["kind"] not in {"fixture", "ollama", "claude_page", "relay"}
             r["key_locked"] = r["has_key"] and self.secrets.locked
             r["chat"] = r["kind"] in CHAT_KINDS
             r["models"] = self.db.q("SELECT * FROM models WHERE provider_id = ? ORDER BY discovered, model_id", (r["provider_id"],))

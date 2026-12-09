@@ -619,6 +619,8 @@ class Orchestrator:
 
             critiques = await asyncio.gather(*[crit(m, i) for i, m in enumerate(members)])
         synth = self.router.rank("synthesis", only=[m.provider_id for m in members]) or [members[0]]
+        # a member that answers by itself synthesises; a chat session (you pasting) only when every member is one
+        synth.sort(key=lambda c: self.registry.row(c.provider_id)["kind"] == "relay")
         body = "\n\n".join(f"Answer {chr(65 + i)} ({m.provider_id}/{m.model_id}):\n{r.text[:6000]}" for i, (m, r) in enumerate(answers))
         if critiques:
             body += "\n\n" + "\n\n".join(f"Critique by {chr(65 + i)}:\n{r.text[:2000]}" for i, (m, r) in enumerate(critiques))
