@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.env
+# personal data: never commit a mind
+.mnemo/
+demo_data/
+*.sqlite
+*.db
+learners.pt
+reports_dev/
+reports_ci/

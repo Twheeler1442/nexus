@@ -1,0 +1,880 @@
+{
+ "settings": {
+  "personas": 12,
+  "days": 60,
+  "configs": "full,no_growth,no_replay_no_ewc,no_relabel,fixed_ranker",
+  "seed_base": 2000,
+  "workers": 2,
+  "out": "reports"
+ },
+ "seeds": [
+  2000,
+  2001,
+  2002,
+  2003,
+  2004,
+  2005,
+  2006,
+  2007,
+  2008,
+  2009,
+  2010,
+  2011
+ ],
+ "summary": {
+  "full": {
+   "personas": 12,
+   "messages_per_persona": 360,
+   "preference_auc_unmentioned": {
+    "mean": 0.7722,
+    "lo": 0.6858,
+    "hi": 0.8496,
+    "n": 12
+   },
+   "neural_only_auc_unmentioned": {
+    "mean": 0.7288,
+    "lo": 0.6041,
+    "hi": 0.8233,
+    "n": 12
+   },
+   "knn_auc_unmentioned": {
+    "mean": 0.7771,
+    "lo": 0.7076,
+    "hi": 0.8464,
+    "n": 12
+   },
+   "logreg_auc_unmentioned": {
+    "mean": 0.7603,
+    "lo": 0.6621,
+    "hi": 0.8503,
+    "n": 12
+   },
+   "belief_accuracy": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "pain_recall": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "habit_accuracy_second_half": {
+    "mean": 0.4956,
+    "lo": 0.4523,
+    "hi": 0.5386,
+    "n": 12
+   },
+   "habit_majority_second_half": {
+    "mean": 0.4236,
+    "lo": 0.3767,
+    "hi": 0.4712,
+    "n": 12
+   },
+   "habit_hour_second_half": {
+    "mean": 0.4827,
+    "lo": 0.439,
+    "hi": 0.5262,
+    "n": 12
+   },
+   "habit_markov_second_half": {
+    "mean": 0.4069,
+    "lo": 0.3602,
+    "hi": 0.4514,
+    "n": 12
+   },
+   "taste_pairwise_final": {
+    "mean": 0.6769,
+    "lo": 0.5824,
+    "hi": 0.7589,
+    "n": 12
+   },
+   "style_personal_top5": {
+    "mean": 0.7547,
+    "lo": 0.7153,
+    "hi": 0.7941,
+    "n": 12
+   },
+   "style_population_top5": {
+    "mean": 0.6371,
+    "lo": 0.5935,
+    "hi": 0.6874,
+    "n": 12
+   },
+   "style_unigram_top5": {
+    "mean": 0.2446,
+    "lo": 0.2059,
+    "hi": 0.2892,
+    "n": 12
+   },
+   "style_ppl_first_30": {
+    "mean": 12.415,
+    "lo": 10.6773,
+    "hi": 14.2138,
+    "n": 12
+   },
+   "style_ppl_last_30": {
+    "mean": 5.3213,
+    "lo": 4.2111,
+    "hi": 6.5115,
+    "n": 12
+   },
+   "flip_p_like_before": {
+    "mean": 0.7123,
+    "lo": 0.6121,
+    "hi": 0.8015,
+    "n": 24
+   },
+   "flip_p_like_10_after": {
+    "mean": 0.3768,
+    "lo": 0.3015,
+    "hi": 0.4476,
+    "n": 24
+   },
+   "probe_answer_rate": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_learned": {
+    "mean": 0.9817,
+    "lo": 0.9515,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_cosine": {
+    "mean": 0.3322,
+    "lo": 0.2531,
+    "hi": 0.4303,
+    "n": 12
+   },
+   "recall_top3_keywords": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_recency": {
+    "mean": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "n": 12
+   },
+   "probes_total": 137,
+   "first_mention_auc_opening": {
+    "mean": 0.7722,
+    "lo": 0.6588,
+    "hi": 0.8371,
+    "n": 204
+   },
+   "first_mention_auc_new_areas": {
+    "mean": 0.7027,
+    "lo": 0.5927,
+    "hi": 0.7938,
+    "n": 195
+   },
+   "final_params": {
+    "mean": 194583.25,
+    "lo": 191105.7875,
+    "hi": 199209.7062,
+    "n": 12
+   },
+   "growth_events": {
+    "mean": 7.5833,
+    "lo": 6.9167,
+    "hi": 8.3333,
+    "n": 12
+   },
+   "topics": {
+    "mean": 27.5833,
+    "lo": 25.9167,
+    "hi": 29.5,
+    "n": 12
+   }
+  },
+  "no_growth": {
+   "personas": 12,
+   "messages_per_persona": 360,
+   "preference_auc_unmentioned": {
+    "mean": 0.7698,
+    "lo": 0.6812,
+    "hi": 0.8481,
+    "n": 12
+   },
+   "neural_only_auc_unmentioned": {
+    "mean": 0.7223,
+    "lo": 0.594,
+    "hi": 0.8238,
+    "n": 12
+   },
+   "knn_auc_unmentioned": {
+    "mean": 0.7771,
+    "lo": 0.7076,
+    "hi": 0.8464,
+    "n": 12
+   },
+   "logreg_auc_unmentioned": {
+    "mean": 0.7603,
+    "lo": 0.6621,
+    "hi": 0.8503,
+    "n": 12
+   },
+   "belief_accuracy": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "pain_recall": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "habit_accuracy_second_half": {
+    "mean": 0.4938,
+    "lo": 0.4503,
+    "hi": 0.5373,
+    "n": 12
+   },
+   "habit_majority_second_half": {
+    "mean": 0.4236,
+    "lo": 0.3767,
+    "hi": 0.4712,
+    "n": 12
+   },
+   "habit_hour_second_half": {
+    "mean": 0.4827,
+    "lo": 0.439,
+    "hi": 0.5262,
+    "n": 12
+   },
+   "habit_markov_second_half": {
+    "mean": 0.4069,
+    "lo": 0.3602,
+    "hi": 0.4514,
+    "n": 12
+   },
+   "taste_pairwise_final": {
+    "mean": 0.6789,
+    "lo": 0.5919,
+    "hi": 0.7577,
+    "n": 12
+   },
+   "style_personal_top5": {
+    "mean": 0.7547,
+    "lo": 0.7153,
+    "hi": 0.7941,
+    "n": 12
+   },
+   "style_population_top5": {
+    "mean": null
+   },
+   "style_unigram_top5": {
+    "mean": 0.2446,
+    "lo": 0.2059,
+    "hi": 0.2892,
+    "n": 12
+   },
+   "style_ppl_first_30": {
+    "mean": 12.415,
+    "lo": 10.6773,
+    "hi": 14.2138,
+    "n": 12
+   },
+   "style_ppl_last_30": {
+    "mean": 5.3213,
+    "lo": 4.2111,
+    "hi": 6.5115,
+    "n": 12
+   },
+   "flip_p_like_before": {
+    "mean": 0.7116,
+    "lo": 0.6117,
+    "hi": 0.7993,
+    "n": 24
+   },
+   "flip_p_like_10_after": {
+    "mean": 0.3891,
+    "lo": 0.3142,
+    "hi": 0.4599,
+    "n": 24
+   },
+   "probe_answer_rate": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_learned": {
+    "mean": 0.9817,
+    "lo": 0.9515,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_cosine": {
+    "mean": 0.3322,
+    "lo": 0.2531,
+    "hi": 0.4303,
+    "n": 12
+   },
+   "recall_top3_keywords": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_recency": {
+    "mean": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "n": 12
+   },
+   "probes_total": 137,
+   "first_mention_auc_opening": {
+    "mean": 0.7712,
+    "lo": 0.6586,
+    "hi": 0.8361,
+    "n": 204
+   },
+   "first_mention_auc_new_areas": {
+    "mean": 0.7037,
+    "lo": 0.5908,
+    "hi": 0.7974,
+    "n": 195
+   },
+   "final_params": {
+    "mean": 160593.9167,
+    "lo": 160189.5479,
+    "hi": 160941.5,
+    "n": 12
+   },
+   "growth_events": {
+    "mean": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "n": 12
+   },
+   "topics": {
+    "mean": 27.5833,
+    "lo": 25.9167,
+    "hi": 29.5,
+    "n": 12
+   }
+  },
+  "no_replay_no_ewc": {
+   "personas": 12,
+   "messages_per_persona": 360,
+   "preference_auc_unmentioned": {
+    "mean": 0.7497,
+    "lo": 0.6354,
+    "hi": 0.8384,
+    "n": 12
+   },
+   "neural_only_auc_unmentioned": {
+    "mean": 0.7414,
+    "lo": 0.62,
+    "hi": 0.8377,
+    "n": 12
+   },
+   "knn_auc_unmentioned": {
+    "mean": 0.7771,
+    "lo": 0.7076,
+    "hi": 0.8464,
+    "n": 12
+   },
+   "logreg_auc_unmentioned": {
+    "mean": 0.7603,
+    "lo": 0.6621,
+    "hi": 0.8503,
+    "n": 12
+   },
+   "belief_accuracy": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "pain_recall": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "habit_accuracy_second_half": {
+    "mean": 0.4414,
+    "lo": 0.3926,
+    "hi": 0.4895,
+    "n": 12
+   },
+   "habit_majority_second_half": {
+    "mean": 0.4236,
+    "lo": 0.3767,
+    "hi": 0.4712,
+    "n": 12
+   },
+   "habit_hour_second_half": {
+    "mean": 0.4827,
+    "lo": 0.439,
+    "hi": 0.5262,
+    "n": 12
+   },
+   "habit_markov_second_half": {
+    "mean": 0.4069,
+    "lo": 0.3602,
+    "hi": 0.4514,
+    "n": 12
+   },
+   "taste_pairwise_final": {
+    "mean": 0.6605,
+    "lo": 0.5354,
+    "hi": 0.7637,
+    "n": 12
+   },
+   "style_personal_top5": {
+    "mean": 0.7547,
+    "lo": 0.7153,
+    "hi": 0.7941,
+    "n": 12
+   },
+   "style_population_top5": {
+    "mean": null
+   },
+   "style_unigram_top5": {
+    "mean": 0.2446,
+    "lo": 0.2059,
+    "hi": 0.2892,
+    "n": 12
+   },
+   "style_ppl_first_30": {
+    "mean": 12.415,
+    "lo": 10.6773,
+    "hi": 14.2138,
+    "n": 12
+   },
+   "style_ppl_last_30": {
+    "mean": 5.3213,
+    "lo": 4.2111,
+    "hi": 6.5115,
+    "n": 12
+   },
+   "flip_p_like_before": {
+    "mean": 0.7089,
+    "lo": 0.6197,
+    "hi": 0.7879,
+    "n": 24
+   },
+   "flip_p_like_10_after": {
+    "mean": 0.4023,
+    "lo": 0.3306,
+    "hi": 0.4695,
+    "n": 24
+   },
+   "probe_answer_rate": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_learned": {
+    "mean": 0.9747,
+    "lo": 0.945,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_cosine": {
+    "mean": 0.3322,
+    "lo": 0.2531,
+    "hi": 0.4303,
+    "n": 12
+   },
+   "recall_top3_keywords": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_recency": {
+    "mean": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "n": 12
+   },
+   "probes_total": 137,
+   "first_mention_auc_opening": {
+    "mean": 0.7719,
+    "lo": 0.6653,
+    "hi": 0.8339,
+    "n": 204
+   },
+   "first_mention_auc_new_areas": {
+    "mean": 0.7143,
+    "lo": 0.6029,
+    "hi": 0.7995,
+    "n": 195
+   },
+   "final_params": {
+    "mean": 201400.25,
+    "lo": 193303.1938,
+    "hi": 209429.6833,
+    "n": 12
+   },
+   "growth_events": {
+    "mean": 8.1667,
+    "lo": 7.3333,
+    "hi": 9.0,
+    "n": 12
+   },
+   "topics": {
+    "mean": 27.5833,
+    "lo": 25.9167,
+    "hi": 29.5,
+    "n": 12
+   }
+  },
+  "no_relabel": {
+   "personas": 12,
+   "messages_per_persona": 360,
+   "preference_auc_unmentioned": {
+    "mean": 0.7815,
+    "lo": 0.7087,
+    "hi": 0.8522,
+    "n": 12
+   },
+   "neural_only_auc_unmentioned": {
+    "mean": 0.7449,
+    "lo": 0.6291,
+    "hi": 0.8363,
+    "n": 12
+   },
+   "knn_auc_unmentioned": {
+    "mean": 0.7771,
+    "lo": 0.7076,
+    "hi": 0.8464,
+    "n": 12
+   },
+   "logreg_auc_unmentioned": {
+    "mean": 0.7603,
+    "lo": 0.6621,
+    "hi": 0.8503,
+    "n": 12
+   },
+   "belief_accuracy": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "pain_recall": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "habit_accuracy_second_half": {
+    "mean": 0.4947,
+    "lo": 0.4505,
+    "hi": 0.5385,
+    "n": 12
+   },
+   "habit_majority_second_half": {
+    "mean": 0.4236,
+    "lo": 0.3767,
+    "hi": 0.4712,
+    "n": 12
+   },
+   "habit_hour_second_half": {
+    "mean": 0.4827,
+    "lo": 0.439,
+    "hi": 0.5262,
+    "n": 12
+   },
+   "habit_markov_second_half": {
+    "mean": 0.4069,
+    "lo": 0.3602,
+    "hi": 0.4514,
+    "n": 12
+   },
+   "taste_pairwise_final": {
+    "mean": 0.675,
+    "lo": 0.5846,
+    "hi": 0.7546,
+    "n": 12
+   },
+   "style_personal_top5": {
+    "mean": 0.7547,
+    "lo": 0.7153,
+    "hi": 0.7941,
+    "n": 12
+   },
+   "style_population_top5": {
+    "mean": null
+   },
+   "style_unigram_top5": {
+    "mean": 0.2446,
+    "lo": 0.2059,
+    "hi": 0.2892,
+    "n": 12
+   },
+   "style_ppl_first_30": {
+    "mean": 12.415,
+    "lo": 10.6773,
+    "hi": 14.2138,
+    "n": 12
+   },
+   "style_ppl_last_30": {
+    "mean": 5.3213,
+    "lo": 4.2111,
+    "hi": 6.5115,
+    "n": 12
+   },
+   "flip_p_like_before": {
+    "mean": 0.7123,
+    "lo": 0.6121,
+    "hi": 0.8015,
+    "n": 24
+   },
+   "flip_p_like_10_after": {
+    "mean": 0.3928,
+    "lo": 0.3173,
+    "hi": 0.4634,
+    "n": 24
+   },
+   "probe_answer_rate": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_learned": {
+    "mean": 0.9817,
+    "lo": 0.9515,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_cosine": {
+    "mean": 0.3322,
+    "lo": 0.2531,
+    "hi": 0.4303,
+    "n": 12
+   },
+   "recall_top3_keywords": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_recency": {
+    "mean": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "n": 12
+   },
+   "probes_total": 137,
+   "first_mention_auc_opening": {
+    "mean": 0.7717,
+    "lo": 0.6588,
+    "hi": 0.8364,
+    "n": 204
+   },
+   "first_mention_auc_new_areas": {
+    "mean": 0.7019,
+    "lo": 0.5906,
+    "hi": 0.7953,
+    "n": 195
+   },
+   "final_params": {
+    "mean": 194303.75,
+    "lo": 190647.1354,
+    "hi": 199258.4688,
+    "n": 12
+   },
+   "growth_events": {
+    "mean": 7.5,
+    "lo": 6.75,
+    "hi": 8.3333,
+    "n": 12
+   },
+   "topics": {
+    "mean": 27.5833,
+    "lo": 25.9167,
+    "hi": 29.5,
+    "n": 12
+   }
+  },
+  "fixed_ranker": {
+   "personas": 12,
+   "messages_per_persona": 360,
+   "preference_auc_unmentioned": {
+    "mean": 0.7717,
+    "lo": 0.6856,
+    "hi": 0.8494,
+    "n": 12
+   },
+   "neural_only_auc_unmentioned": {
+    "mean": 0.7298,
+    "lo": 0.6064,
+    "hi": 0.825,
+    "n": 12
+   },
+   "knn_auc_unmentioned": {
+    "mean": 0.7771,
+    "lo": 0.7076,
+    "hi": 0.8464,
+    "n": 12
+   },
+   "logreg_auc_unmentioned": {
+    "mean": 0.7603,
+    "lo": 0.6621,
+    "hi": 0.8503,
+    "n": 12
+   },
+   "belief_accuracy": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "pain_recall": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "habit_accuracy_second_half": {
+    "mean": 0.4947,
+    "lo": 0.4505,
+    "hi": 0.5385,
+    "n": 12
+   },
+   "habit_majority_second_half": {
+    "mean": 0.4236,
+    "lo": 0.3767,
+    "hi": 0.4712,
+    "n": 12
+   },
+   "habit_hour_second_half": {
+    "mean": 0.4827,
+    "lo": 0.439,
+    "hi": 0.5262,
+    "n": 12
+   },
+   "habit_markov_second_half": {
+    "mean": 0.4069,
+    "lo": 0.3602,
+    "hi": 0.4514,
+    "n": 12
+   },
+   "taste_pairwise_final": {
+    "mean": 0.6329,
+    "lo": 0.5377,
+    "hi": 0.7183,
+    "n": 12
+   },
+   "style_personal_top5": {
+    "mean": 0.7547,
+    "lo": 0.7153,
+    "hi": 0.7941,
+    "n": 12
+   },
+   "style_population_top5": {
+    "mean": null
+   },
+   "style_unigram_top5": {
+    "mean": 0.2446,
+    "lo": 0.2059,
+    "hi": 0.2892,
+    "n": 12
+   },
+   "style_ppl_first_30": {
+    "mean": 12.415,
+    "lo": 10.6773,
+    "hi": 14.2138,
+    "n": 12
+   },
+   "style_ppl_last_30": {
+    "mean": 5.3213,
+    "lo": 4.2111,
+    "hi": 6.5115,
+    "n": 12
+   },
+   "flip_p_like_before": {
+    "mean": 0.7123,
+    "lo": 0.6121,
+    "hi": 0.8015,
+    "n": 24
+   },
+   "flip_p_like_10_after": {
+    "mean": 0.3768,
+    "lo": 0.3015,
+    "hi": 0.4476,
+    "n": 24
+   },
+   "probe_answer_rate": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_learned": {
+    "mean": 0.8754,
+    "lo": 0.7564,
+    "hi": 0.9907,
+    "n": 12
+   },
+   "recall_top3_cosine": {
+    "mean": 0.3322,
+    "lo": 0.2531,
+    "hi": 0.4303,
+    "n": 12
+   },
+   "recall_top3_keywords": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "n": 12
+   },
+   "recall_top3_recency": {
+    "mean": 0.0,
+    "lo": 0.0,
+    "hi": 0.0,
+    "n": 12
+   },
+   "probes_total": 137,
+   "first_mention_auc_opening": {
+    "mean": 0.7722,
+    "lo": 0.6588,
+    "hi": 0.8371,
+    "n": 204
+   },
+   "first_mention_auc_new_areas": {
+    "mean": 0.7027,
+    "lo": 0.5927,
+    "hi": 0.7938,
+    "n": 195
+   },
+   "final_params": {
+    "mean": 194688.25,
+    "lo": 191195.6313,
+    "hi": 199440.6292,
+    "n": 12
+   },
+   "growth_events": {
+    "mean": 7.75,
+    "lo": 7.0,
+    "hi": 8.6667,
+    "n": 12
+   },
+   "topics": {
+    "mean": 27.5833,
+    "lo": 25.9167,
+    "hi": 29.5,
+    "n": 12
+   }
+  }
+ },
+ "seconds": 341
+}
