@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MNEMO: raise your own bot</title>
+<meta name="claude:search" content="MNEMO is a bot you raise yourself: it hatches knowing only what words mean and grows by talking with you, learning your likes, dislikes, stressors, people and the way you write. A holographic face grows from an egg into a full face as it reaches new stages, while panels show its beliefs, the mind map it builds, its database tables and its growing neural networks. You can chat, rate replies, play a guess-your-taste game, correct or erase what it believes, and paste in what other chatbots know about you. A tamagotchi-style AI companion with a sci-fi hologram interface.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cellipse cx='8' cy='8.5' rx='5' ry='6' fill='none' stroke='%237fe6ff' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-state="idle">
+<div id="boot" class="boot" role="status"><div class="boot-egg" aria-hidden="true"></div><p id="boot-msg">Waking up</p><div class="boot-bar"><i id="boot-bar"></i></div></div>
+
+<section id="hatch" class="hatch" hidden aria-labelledby="hatch-title">
+  <div class="hatch-card">
+    <h1 id="hatch-title">Raise your own bot</h1>
+    <p>It hatches knowing what everyday words mean and nothing else. Talk to it, teach it, correct it: it remembers, builds a map of your world and grows new neurons as it learns you.</p>
+    <ol class="hatch-steps">
+      <li><b>Hatchling.</b> Asks about you.</li>
+      <li><b>Kid.</b> Guesses your taste.</li>
+      <li><b>Teen.</b> Finishes your sentences, remembers old talks.</li>
+      <li><b>Adult.</b> Answers the way you like, checks itself.</li>
+      <li><b>Sage.</b> Right about things you never said.</li>
+    </ol>
+    <form id="hatch-form" class="hatch-form">
+      <label for="hatch-name">Name your bot</label>
+      <div class="row"><input id="hatch-name" maxlength="24" autocomplete="off" placeholder="Pip" required><button class="primary" type="submit">Hatch</button></div>
+    </form>
+    <p class="fine"><span id="hatch-store"></span> <button class="link" id="hatch-load" type="button">Load a saved bot from a file</button></p>
+  </div>
+</section>
+
+<header class="top">
+  <div class="mark" aria-hidden="true"></div>
+  <div class="who"><b id="bot-name">MNEMO</b><span id="bot-stage" class="pill">Hatchling</span></div>
+  <dl class="vitals">
+    <div><dt>Messages</dt><dd id="v-msg">0</dd></div>
+    <div><dt>Knows</dt><dd id="v-know">0</dd></div>
+    <div><dt>Parameters</dt><dd id="v-params">0</dd></div>
+    <div><dt>Guesses right</dt><dd id="v-guess">no guesses yet</dd></div>
+  </dl>
+  <div class="top-actions"><button id="open-map" class="ghost-btn">Mind map</button><button id="open-tables" class="ghost-btn">Tables</button></div>
+</header>
+
+<main class="layout">
+  <section class="panel left" id="p-you" aria-label="Your bot and what it knows">
+    <div class="botcard">
+      <div class="bc-head"><h2 id="bc-stage">Hatchling</h2><span id="bc-age" class="muted"></span></div>
+      <p id="bc-blurb" class="muted"></p>
+      <div class="progress" role="progressbar" aria-label="Progress to next stage" aria-valuemin="0" aria-valuemax="100"><i id="bc-bar"></i></div>
+      <ul id="bc-needs" class="needs"></ul>
+      <h3>Skills</h3>
+      <ul id="bc-skills" class="skills"></ul>
+    </div>
+    <h2>What it knows about you</h2>
+    <p class="muted small">Tap anything to see why it believes it, fix it or make it forget.</p>
+    <div id="profile"></div>
+    <h3>It changed its mind about</h3>
+    <ul id="revisions" class="revisions"></ul>
+    <h3>What you talk about</h3>
+    <ul id="topics" class="topics"></ul>
+  </section>
+
+  <section class="stage" id="p-chat" aria-label="Talk to your bot">
+    <div class="holo">
+      <canvas id="face" aria-label="Your bot's face, made of light" role="img"></canvas>
+      <svg id="orbit" viewBox="0 0 600 600" aria-label="How it thinks: eight stages, dim ones have not grown yet"></svg>
+    </div>
+    <p id="caption" class="caption" aria-live="polite"></p>
+    <div id="log" class="log" aria-live="polite"></div>
+    <form id="composer" class="composer" autocomplete="off">
+      <div class="field">
+        <div id="ghost" class="ghost" aria-hidden="true"></div>
+        <input id="msg" aria-label="Message" placeholder="Tell it something about your day">
+      </div>
+      <button id="accept" type="button" class="chip-btn" hidden>Use suggestion</button>
+      <button class="primary" type="submit">Send</button>
+    </form>
+    <p id="hint" class="hint"></p>
+  </section>
+
+  <section class="panel right" id="p-side" aria-label="Teach, brain, import and settings">
+    <div class="side-tabs" role="tablist">
+      <button role="tab" data-pane="teach" aria-selected="true">Teach</button>
+      <button role="tab" data-pane="brain" aria-selected="false">Brain</button>
+      <button role="tab" data-pane="import" aria-selected="false">Import</button>
+      <button role="tab" data-pane="settings" aria-selected="false">Settings</button>
+    </div>
+
+    <div class="pane" id="pane-teach" role="tabpanel">
+      <h2>Guess my taste</h2>
+      <p class="muted small">It guesses before you answer. Every guess is scored, so you can watch it get smarter.</p>
+      <div class="card guess" id="guess-card">
+        <span class="cat" id="g-cat"></span>
+        <b class="item" id="g-item">...</b>
+        <div class="gmeter"><i id="g-bar"></i></div>
+        <p id="g-guess" class="g-guess"></p>
+        <div class="g-buttons">
+          <button data-v="love" class="love">Love it</button><button data-v="meh">Meh</button><button data-v="hate" class="hate">Can't stand it</button>
+        </div>
+        <p id="g-result" class="g-result" aria-live="polite"></p>
+      </div>
+      <form id="g-own" class="row"><input id="g-own-item" aria-label="Ask about something else" placeholder="Or ask about anything: sushi, jazz..."><button>Ask</button></form>
+      <h3>Its guess accuracy</h3>
+      <svg id="g-chart" class="chart" viewBox="0 0 320 90" aria-label="Share of guesses right over time"></svg>
+      <p id="g-score" class="muted small"></p>
+    </div>
+
+    <div class="pane" id="pane-brain" role="tabpanel" hidden>
+      <h2>How it's learning</h2>
+      <div id="learners"></div>
+      <h3>Size over time</h3>
+      <svg id="growth-chart" class="chart" viewBox="0 0 320 90" aria-label="Parameters over time"></svg>
+      <h3>Which memory it trusts for your taste</h3>
+      <div class="trust"><span>Network</span><div class="tbar"><i id="trust-bar"></i></div><span>Recall</span></div>
+      <p id="trust-note" class="muted small"></p>
+      <h3>How it finds memories</h3>
+      <div id="ranker"></div>
+      <h3>How it grew</h3>
+      <ul id="growth-log" class="events"></ul>
+      <h3>Its database</h3>
+      <dl id="store-counts" class="counts"></dl>
+      <p id="store-label" class="muted small"></p>
+    </div>
+
+    <div class="pane" id="pane-import" role="tabpanel" hidden>
+      <h2>Teach it from other bots</h2>
+      <p class="muted small">ChatGPT, Gemini, Claude and others may already know things about you. Ask them, paste the answer, approve what it should learn.</p>
+      <h3>1. Ask the other bot</h3>
+      <div class="prompt"><p id="imp-prompt"></p><button id="imp-copy" class="chip-btn">Copy prompt</button></div>
+      <h3>2. Paste its answer</h3>
+      <form id="imp-form">
+        <div class="row"><label for="imp-src" class="sr">Which bot</label><select id="imp-src"><option>ChatGPT</option><option>Gemini</option><option>Claude</option><option>Copilot</option><option>Another bot</option></select>
+          <input id="imp-name" placeholder="Your name as it writes it (optional)" aria-label="Your name as the other bot writes it"></div>
+        <textarea id="imp-text" rows="7" placeholder="- Likes trail running&#10;- Works as a nurse&#10;- Has a dog named Max"></textarea>
+        <div class="row"><button class="primary" type="submit">Read it</button><button id="imp-claude" type="button" hidden>Let Claude read it</button></div>
+      </form>
+      <div id="imp-preview" hidden>
+        <h3>3. Approve what it learns</h3>
+        <ul id="imp-list" class="imp-list"></ul>
+        <div class="row"><button id="imp-commit" class="primary">Teach it</button><span id="imp-count" class="muted small"></span></div>
+      </div>
+      <p id="imp-result" class="muted small" aria-live="polite"></p>
+    </div>
+
+    <div class="pane" id="pane-settings" role="tabpanel" hidden>
+      <h2>Settings</h2>
+      <form id="rename" class="row"><input id="rename-input" maxlength="24" aria-label="Bot name"><button>Rename</button></form>
+      <h3>Where it lives</h3>
+      <p id="set-store" class="muted"></p>
+      <div class="row wrap"><button id="export">Download its brain</button><label class="filebtn">Load a brain file<input id="import-file" type="file" accept=".json,application/json"></label></div>
+      <p id="export-note" class="muted small"></p>
+      <div id="claude-box" hidden>
+        <h3>Claude's help</h3>
+        <label class="check"><input type="checkbox" id="use-claude"> At Sage, let Claude phrase replies from your bot's memory (your bot still chooses)</label>
+      </div>
+      <h3>Sleep</h3>
+      <p class="muted small">It sleeps on its own every 40 messages: rehearses, locks in what it learned, merges duplicates.</p>
+      <button id="sleep">Sleep now</button>
+      <h3>Start over</h3>
+      <button id="reset" class="danger">Start a new bot</button>
+      <p id="reset-note" class="muted small"></p>
+    </div>
+  </section>
+</main>
+
+<nav class="mtabs" aria-label="Sections">
+  <button data-m="chat" aria-current="page">Chat</button><button data-m="teach">Teach</button><button data-m="you">You</button><button data-m="brain">Brain</button><button data-m="more">More</button>
+</nav>
+
+<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="sheet-card"><button class="close" id="sheet-close" aria-label="Close">×</button><div id="sheet-body"></div></div>
+</div>
+
+<div id="map" class="overlay" hidden role="dialog" aria-modal="true" aria-label="Mind map">
+  <div class="ov-head"><h2>Mind map</h2><span id="map-count" class="muted small"></span><input id="map-search" placeholder="Find a node" aria-label="Find a node"><button class="close" data-close="map" aria-label="Close">×</button></div>
+  <div class="map-body"><canvas id="map-canvas"></canvas><aside id="map-info" class="map-info"><p class="muted small">Drag to move, scroll or pinch to zoom, tap a node for details. It adds nodes and links on its own as you talk.</p></aside></div>
+  <ul class="legend" id="map-legend"></ul>
+</div>
+
+<div id="tables" class="overlay" hidden role="dialog" aria-modal="true" aria-label="Tables">
+  <div class="ov-head"><h2>Its database</h2><input id="t-search" placeholder="Search" aria-label="Search this table"><button class="close" data-close="tables" aria-label="Close">×</button></div>
+  <div class="t-tabs" id="t-tabs" role="tablist"></div>
+  <div class="t-wrap scroll"><table id="t-table" class="stack"></table></div>
+  <div class="row t-pager"><button id="t-prev">Newer</button><span id="t-page" class="muted small"></span><button id="t-next">Older</button></div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

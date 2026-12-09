@@ -15,11 +15,12 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .extract import RuleExtractor
+from .extract import Fact, RuleExtractor
 from .growth import LearnerConfig
 from .learners import INTENTS, HabitLearner, PreferenceLearner, RewardLearner, TopicFormer, intent_of, reply_features
 from .llm import Claude, llm_candidates, llm_observation, merge
 from .memory import POLAR, Memory
+from .raising import STAGE_OF, Raising, answers_guess
 from .responder import OfflineResponder, llm_context, self_check
 from .stylelm import StyleLM
 from .text import Encoder, norm_phrase, style_vector
@@ -36,6 +37,7 @@ class MindConfig:
     ranker_learns: bool = True
     learner: LearnerConfig = field(default_factory=LearnerConfig)
     style_model: bool = True
+    stages: bool = True                  # growth stages gate skills (a hatchling asks, a teen recalls...); the evaluation turns them off
 
 
 class Trace:
@@ -47,7 +49,7 @@ class Trace:
         self.steps.append({"stage": stage, "summary": summary, "ms": round((time.perf_counter() - self.t0) * 1000, 1), **data})
 
 
-class Mnemo:
+class Mnemo(Raising):
     def __init__(self, data_dir: str | Path | None = None, cfg: MindConfig | None = None, seed: int = 0, encoder: Encoder | None = None):
         self.cfg = cfg or MindConfig()
         self.seed = seed
@@ -88,6 +90,13 @@ class Mnemo:
         obs = self.extractor(text)
         if self.llm_on:
             obs = merge(obs, llm_observation(self.claude, text))
+        pending, answered = self._bot("pending") if self.cfg.stages else None, None
+        if pending and not obs.facts and answers_guess(text):  # a yes or no right after a guess answers that guess
+            yes = answers_guess(text) == "yes"
+            obs.facts.append(Fact("like" if yes else "dislike", pending["item"], 1.0 if yes else -1.0, 0.7))
+            obs.correction, answered = False, pending
+        if pending:
+            self._set_bot("pending", None)
         tr.add("perceive", f"{len(obs.facts)} observation(s), sentiment {obs.sentiment:+.2f}, frustration {obs.frustration:.2f}",
                facts=[{"kind": f.kind, "obj": f.obj, "detail": f.detail, "change": f.explicit_change} for f in obs.facts],
                sentiment=round(obs.sentiment, 3), frustration=round(obs.frustration, 3), correction=obs.correction, source=obs.source)
@@ -109,6 +118,9 @@ class Mnemo:
 
         # revise beliefs, and let corrections reach the networks
         surprises, learn_events = [], []
+        for f in obs.facts:  # a first mention is a test: score what it would have guessed before learning it
+            if f.kind in TASTE and norm_phrase(f.obj) not in self.prefs.episodic:
+                self.score_guess(f.obj, POLAR[f.kind] > 0, ts, "asked" if answered else "chat")
         for f in obs.facts:
             a = self.memory.revise(f.kind, f.obj, f.valence, f.confidence, ts, eid, f.detail, f.explicit_change)
             if a["action"] == "skip":
@@ -128,6 +140,7 @@ class Mnemo:
                 self.feedback(last["id"], -1, ts=ts, reason="user corrected this reply")
                 tr.add("revise", "you corrected my last reply: lowered confidence in the beliefs and memories it used", corrected_reply=last["id"])
         revised = [a for a in actions if a["action"] != "skip"]
+        self.sync_actions(revised, ts)
         tr.add("revise", ", ".join(f"{a['action']} {a.get('obj', '')}" for a in revised) or "no belief changes", actions=revised)
 
         # learn: every learner predicts first, then trains on what actually happened
@@ -164,8 +177,9 @@ class Mnemo:
                 self.sleep(ts)
             return {"trace": tr.steps, "episode": eid}
 
+        stage_up = self.check_stage(ts) if self.cfg.stages else None
         # recall
-        memories = self.memory.retrieve(emb, text, ts, k=5, topic=topic)
+        memories = self.memory.retrieve(emb, text, ts, k=5, topic=topic) if self.can("recall") or obs.memory_query else []
         facts = self.memory.facts()
         tr.add("recall", f"{len(memories)} memories recalled, {len(facts)} active beliefs",
                memories=[{k: v for k, v in m.items() if k != "_f"} for m in memories])
@@ -190,9 +204,14 @@ class Mnemo:
                 self.memory.log(ts, "llm_fallback", {"why": "no candidates from Claude"})
         if cands is None:
             cands = self.responder.candidates(text, obs, revised, facts, memories, forecast, fp, ts, surprises)
+            if self.cfg.stages:
+                q, guess_item = self.stage_question(obs, revised)
+                ask = next((c for c in cands if c["style"] == "question"), None)
+                if q and ask:
+                    ask["text"], ask["guess"] = f"{cands[0]['text']} {q}", guess_item
         blocked = []
         for c in cands:
-            why = self_check(c["text"], facts)
+            why = self_check(c["text"], facts) if self.can("selfcheck") else None
             if why:
                 c["blocked"] = why
                 blocked.append(c)
@@ -206,7 +225,10 @@ class Mnemo:
         order = sorted(range(len(ok)), key=lambda i: -ok[i]["score"])
         pick = order[0]
         explored = False
-        if len(ok) > 1 and self.rng.random() < self.cfg.explore:
+        if not self.can("taste"):  # too young to know how you like replies: a hatchling asks, later it acknowledges
+            want = "question" if self.stage()["index"] == 0 else "medium"
+            pick = next((i for i, c in enumerate(ok) if c["style"] == want), 0)
+        elif len(ok) > 1 and self.rng.random() < self.cfg.explore:
             pick, explored = self.rng.choice(order[1:]), True
         chosen = ok[pick]
         tr.add("verify", f"self-check blocked {len(blocked)} of {len(cands)} candidates" if blocked else f"all {len(cands)} candidates consistent with beliefs",
@@ -218,9 +240,14 @@ class Mnemo:
         used_facts = [a["id"] for a in revised if "id" in a] + [f["id"] for f in facts if f["norm"] and f["norm"] in chosen["text"].lower()][:5]
         # credit for recall goes to the memory the reply actually quoted, never just to whatever ranked first
         quoted = next((m for m in memories if len(m["text"]) > 8 and m["text"][:40] in chosen["text"]), None)
+        for step in tr.steps:
+            step["active"] = STAGE_OF.get(step["stage"]) in (None, "remember") or self.can(STAGE_OF[step["stage"]])
         self.memory.save_reply(rid, ts, chosen["text"], {"features": chosen["_f"].tolist(), "memories": [m["id"] for m in memories],
                                                           "memory_used": quoted is not None,
-                                                          "memory_features": [quoted["_f"].tolist()] if quoted else [], "facts": used_facts})
+                                                          "memory_features": [quoted["_f"].tolist()] if quoted else [], "facts": used_facts,
+                                                          "trace": [{"stage": t["stage"], "summary": t["summary"], "active": t["active"]} for t in tr.steps]})
+        if self.cfg.stages and chosen.get("guess"):
+            self._set_bot("pending", {"item": chosen["guess"], "ts": ts})
         if obs.memory_query and self.cfg.ranker_learns:
             src = [f for f in facts if f["kind"] in ("person", "attribute") and f["episode_id"] and f["norm"] and f["norm"] in chosen["text"].lower()]
             if len(src) == 1 and self.memory.learn_ranking(emb, text, ts, topic, src[0]["episode_id"], [m["id"] for m in memories]):
@@ -231,7 +258,7 @@ class Mnemo:
             tr.add("sleep", "consolidating", **self.sleep(ts))
         if self.dir:
             self.save()
-        return {"reply": chosen["text"], "reply_id": rid, "trace": tr.steps, "llm": self.llm_on}
+        return {"reply": chosen["text"], "reply_id": rid, "id": rid, "trace": tr.steps, "llm": self.llm_on, "stageUp": stage_up}
 
     def taste_hint(self) -> str:
         """What the reward model currently prefers, probed with three canned reply shapes."""
@@ -281,6 +308,7 @@ class Mnemo:
         nothing learned from the erased data survives in the weights)."""
         ts = ts or time.time()
         removed = self.memory.forget(phrase)
+        self.drop_nodes(removed["facts"])
         self._retrain_from_memory()
         a = {"action": "forget", "obj": norm_phrase(phrase), "facts": removed["facts"], "episodes": len(removed["episodes"])}
         self.memory.log(ts, "forget", a)
@@ -306,6 +334,11 @@ class Mnemo:
                 self.style.observe(ep["text"], steps=1)
             self.recent = (0.7 * self.recent + 0.3 * emb).astype(np.float32)
             self.prev_topic, self.prev_intent = topic, intent
+        for ep in self.memory.episodes(None):  # the guess game and imported facts teach tastes only
+            if ep["role"] in ("game", "import"):
+                for f in self.extractor(ep["text"]).facts:
+                    if f.kind in TASTE and (f.kind, norm_phrase(f.obj)) in active:
+                        self.prefs.learn(self.enc.encode(f.obj), POLAR[f.kind] > 0, key=norm_phrase(f.obj), weight=0.7)
         for r in self.memory.db.execute("SELECT id, payload, feedback FROM replies WHERE feedback IS NOT NULL").fetchall():
             self.taste.learn(np.array(json.loads(r["payload"])["features"], np.float32), r["feedback"] > 0, key=r["id"])
 

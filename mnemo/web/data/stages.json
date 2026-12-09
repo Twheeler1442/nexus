@@ -1,0 +1,119 @@
+{
+ "metrics": {
+  "messages": "messages you've sent",
+  "beliefs": "things it knows about you",
+  "vocab": "words in its own vocabulary",
+  "ratings": "replies you've rated",
+  "guess_acc": "guess accuracy, last 30 guesses"
+ },
+ "stages": [
+  {
+   "id": "hatchling",
+   "name": "Hatchling",
+   "needs": {},
+   "blurb": "Fresh out of the shell. It knows what common words mean and nothing about you, so it asks a lot of questions."
+  },
+  {
+   "id": "kid",
+   "name": "Kid",
+   "needs": {
+    "messages": 12,
+    "beliefs": 5
+   },
+   "blurb": "It has a first picture of you and starts guessing what else you'd like."
+  },
+  {
+   "id": "teen",
+   "name": "Teen",
+   "needs": {
+    "messages": 50,
+    "beliefs": 15,
+    "vocab": 80
+   },
+   "blurb": "It talks more like you, finishes your sentences and brings up things you told it before."
+  },
+  {
+   "id": "adult",
+   "name": "Adult",
+   "needs": {
+    "messages": 120,
+    "beliefs": 25,
+    "ratings": 20
+   },
+   "blurb": "It picks replies the way you like them, anticipates your mood and checks itself against what it knows."
+  },
+  {
+   "id": "sage",
+   "name": "Sage",
+   "needs": {
+    "messages": 300,
+    "beliefs": 40,
+    "ratings": 60,
+    "guess_acc": 0.65
+   },
+   "blurb": "It knows you well enough to be right about things you never told it, and can phrase its thoughts with Claude's help."
+  }
+ ],
+ "skills": [
+  {
+   "id": "remember",
+   "stage": "hatchling",
+   "name": "Remembers what you tell it",
+   "desc": "Likes, dislikes, stressors, people, where you live and work."
+  },
+  {
+   "id": "curious",
+   "stage": "hatchling",
+   "name": "Asks about you",
+   "desc": "Fills the gaps in what it knows with questions."
+  },
+  {
+   "id": "guess",
+   "stage": "kid",
+   "name": "Guesses your taste",
+   "desc": "Predicts how you'll feel about things you never mentioned."
+  },
+  {
+   "id": "finish",
+   "stage": "teen",
+   "name": "Finishes your sentences",
+   "desc": "A language model of how you write suggests the rest of your message."
+  },
+  {
+   "id": "recall",
+   "stage": "teen",
+   "name": "Brings up old memories",
+   "desc": "Connects what you say now to what you said before."
+  },
+  {
+   "id": "rhythm",
+   "stage": "teen",
+   "name": "Knows your rhythm",
+   "desc": "Learns what you usually talk about at this time of day."
+  },
+  {
+   "id": "taste",
+   "stage": "adult",
+   "name": "Answers the way you like",
+   "desc": "Its reward model, trained on your ratings, picks among its candidate replies."
+  },
+  {
+   "id": "anticipate",
+   "stage": "adult",
+   "name": "Anticipates your mood",
+   "desc": "Predicts whether you're about to vent, share or ask."
+  },
+  {
+   "id": "selfcheck",
+   "stage": "adult",
+   "name": "Checks itself",
+   "desc": "Blocks any reply that contradicts what it believes about you."
+  },
+  {
+   "id": "claude",
+   "stage": "sage",
+   "name": "Speaks with Claude's help",
+   "desc": "When Claude is available, it writes candidate replies from the bot's own memory; the bot still chooses."
+  }
+ ]
+}

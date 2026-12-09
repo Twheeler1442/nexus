@@ -1,0 +1,201 @@
+{
+ "summary": {
+  "personas": 6,
+  "auc": 0.7772241099543731,
+  "knn": 0.7629449011027959,
+  "network": 0.7190447071203651,
+  "beliefs": 1,
+  "probes": 1,
+  "probesTotal": 69,
+  "msFirst50": 3.7886093433333414,
+  "msLast50": 8.502208813333331,
+  "long": [
+   {
+    "messages": 250,
+    "msPerMessage": 7.56,
+    "recordBytesPerMessage": 2591,
+    "params": 36413,
+    "episodes": 250,
+    "nodes": 44
+   },
+   {
+    "messages": 500,
+    "msPerMessage": 11.8,
+    "recordBytesPerMessage": 3061,
+    "params": 51998,
+    "episodes": 500,
+    "nodes": 50
+   },
+   {
+    "messages": 750,
+    "msPerMessage": 14.13,
+    "recordBytesPerMessage": 3050,
+    "params": 54896,
+    "episodes": 750,
+    "nodes": 50
+   },
+   {
+    "messages": 1000,
+    "msPerMessage": 15.64,
+    "recordBytesPerMessage": 3005,
+    "params": 59816,
+    "episodes": 1000,
+    "nodes": 50
+   },
+   {
+    "messages": 1250,
+    "msPerMessage": 14.23,
+    "recordBytesPerMessage": 3015,
+    "params": 59816,
+    "episodes": 1250,
+    "nodes": 50
+   },
+   {
+    "messages": 1500,
+    "msPerMessage": 16.94,
+    "recordBytesPerMessage": 3019,
+    "params": 59816,
+    "episodes": 1500,
+    "nodes": 50
+   },
+   {
+    "messages": 1750,
+    "msPerMessage": 14.71,
+    "recordBytesPerMessage": 3017,
+    "params": 59816,
+    "episodes": 1750,
+    "nodes": 50
+   },
+   {
+    "messages": 2000,
+    "msPerMessage": 13.64,
+    "recordBytesPerMessage": 3004,
+    "params": 59816,
+    "episodes": 2000,
+    "nodes": 50
+   }
+  ]
+ },
+ "people": [
+  {
+   "seed": 2000,
+   "messages": 358,
+   "stage": "Teen",
+   "params": 31487,
+   "experts": [
+    4,
+    1,
+    1
+   ],
+   "auc": 0.8325358851674641,
+   "knn": 0.7942583732057417,
+   "network": 0.7631578947368421,
+   "beliefs": 1,
+   "probes": 1,
+   "nProbes": 14,
+   "msFirst50": 5.105544799999999,
+   "msLast50": 8.238747060000014,
+   "flipped": true
+  },
+  {
+   "seed": 2001,
+   "messages": 357,
+   "stage": "Teen",
+   "params": 34677,
+   "experts": [
+    4,
+    1,
+    1
+   ],
+   "auc": 0.7797619047619048,
+   "knn": 0.8035714285714286,
+   "network": 0.6428571428571429,
+   "beliefs": 1,
+   "probes": 1,
+   "nProbes": 13,
+   "msFirst50": 4.905848219999952,
+   "msLast50": 6.70914199999992,
+   "flipped": true
+  },
+  {
+   "seed": 2002,
+   "messages": 360,
+   "stage": "Teen",
+   "params": 38194,
+   "experts": [
+    3,
+    2,
+    1
+   ],
+   "auc": 0.7166666666666667,
+   "knn": 0.6972222222222222,
+   "network": 0.8166666666666667,
+   "beliefs": 1,
+   "probes": 1,
+   "nProbes": 10,
+   "msFirst50": 2.9792211800000223,
+   "msLast50": 8.344417519999842,
+   "flipped": true
+  },
+  {
+   "seed": 2003,
+   "messages": 374,
+   "stage": "Teen",
+   "params": 33519,
+   "experts": [
+    3,
+    1,
+    1
+   ],
+   "auc": 0.8441558441558441,
+   "knn": 0.8441558441558441,
+   "network": 0.8333333333333334,
+   "beliefs": 1,
+   "probes": 1,
+   "nProbes": 10,
+   "msFirst50": 2.756723999999995,
+   "msLast50": 7.13146625999987,
+   "flipped": true
+  },
+  {
+   "seed": 2004,
+   "messages": 350,
+   "stage": "Teen",
+   "params": 28369,
+   "experts": [
+    1,
+    1,
+    1
+   ],
+   "auc": 0.8589743589743589,
+   "knn": 0.7884615384615384,
+   "network": 0.7051282051282052,
+   "beliefs": 1,
+   "probes": 1,
+   "nProbes": 13,
+   "msFirst50": 2.647451899999942,
+   "msLast50": 8.76663206000012,
+   "flipped": true
+  },
+  {
+   "seed": 2005,
+   "messages": 366,
+   "stage": "Teen",
+   "params": 48515,
+   "experts": [
+    3,
+    3,
+    1
+   ],
+   "auc": 0.63125,
+   "knn": 0.65,
+   "network": 0.553125,
+   "beliefs": 1,
+   "probes": 1,
+   "nProbes": 9,
+   "msFirst50": 4.336865960000141,
+   "msLast50": 11.822847980000224,
+   "flipped": true
+  }
+ ]
+}

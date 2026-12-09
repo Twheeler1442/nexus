@@ -16,3 +16,4 @@ demo_data/
 learners.pt
 reports_dev/
 reports_ci/
+mnemo/web/test/learn-results.json

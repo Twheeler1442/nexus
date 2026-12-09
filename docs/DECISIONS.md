@@ -71,3 +71,10 @@ Each entry: what was decided, what else was on the table, and the evidence. "Dev
 **Cause:** "what's my dog's name?" asked last week is the closest match to "what's my dog's name?" today, by embedding and by keywords, and it contains no answer.
 **Fix:** questions are kept as episodes (they still feed habits and topics) but are not recall candidates.
 **Protocol:** both fixes were developed on the dev seeds, and the reported results come from fresh seeds 2000-2011, run once. The first held-out run is kept in `reports_v1/` so the before and after can be checked.
+
+## v2: raise your own bot
+
+* **Port the brain to JavaScript instead of calling the Python server from a hosted page.** "Anyone can do it" meant no install, so the whole learner runs in the browser. Manual backprop on small dense layers is fast enough at these sizes (4 to 15 ms per message) and keeps the page dependency-free.
+* **Stages are gated on what the bot has learned, not on time.** Messages, beliefs, ratings and guess accuracy unlock each stage; each stage unlocks the skills that depend on that evidence. The evaluation runs with stages off so the v1 numbers stay comparable.
+* **Storage writes only what changed.** The brain marks dirty records and `drain()` hands the store a list of upserts; a 2,000-message bot writes about 3 KB per message, the same as on day one. Records are bucketed into documents under the hosted database's per-document and per-artifact caps.
+* **Imported facts need a tick.** Text pasted from another assistant is previewed as a checklist and each accepted fact keeps its source, so a wrong claim from another bot can be traced and retracted.

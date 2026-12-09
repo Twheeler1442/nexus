@@ -79,7 +79,8 @@ mnemo/
   llm.py         optional Claude layer with an hourly call cap
   mind.py        the loop above, sleep, forgetting, snapshot for the UI
   server.py      FastAPI
-  ui/            the interface (three.js hologram, no build step)
+  raising.py     stages, knowledge graph, guess game, importer (v2)
+  web/           the interface and the browser brain (three.js hologram, no build step)
   sim.py         simulated people for the demo and the evaluation
 eval/            run_eval.py, figures.py
 tests/           41 tests

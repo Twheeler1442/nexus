@@ -30,7 +30,7 @@ mnemo = "mnemo.__main__:main"
 include = ["mnemo*"]
 
 [tool.setuptools.package-data]
-mnemo = ["data/*.npz", "ui/*", "ui/vendor/*", "ui/vendor/fonts/*"]
+mnemo = ["data/*.npz", "web/*.html", "web/*.js", "web/*.css", "web/data/*.json", "web/vendor/*", "web/vendor/fonts/*"]
 
 [tool.ruff]
 line-length = 170

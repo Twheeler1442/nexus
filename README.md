@@ -6,6 +6,19 @@
 
 <p align="center"><img src="docs/img/trace.gif" width="520" alt="One message travelling through the eight stages around the face"></p>
 
+## Raise your own (v2)
+
+Every bot starts as a **Hatchling** that knows nothing about you and grows through Kid, Teen and Adult to **Sage** as you talk, rate replies and play its guessing game. Each stage unlocks real skills (recall, taste guesses, sentence completion, its own reply choice), gated on what it has actually learned, not on time.
+
+![The face growing from Hatchling to Adult](docs/img/growth.png)
+
+* **No install:** the whole brain also runs in the browser (`mnemo/web`, about 1,450 lines of dependency-free JavaScript that ports the Python design: growing mixture of experts with replay and EWC, Hedge between kNN and the network, belief revision, the graph). Open the hosted page, or publish your own copy with GitHub Pages (`.github/workflows/pages.yml`; Settings > Pages > Source: GitHub Actions).
+* **Where your data lives:** every message, belief, person, node, link, rating and guess is a row in real tables you can browse inside the app (Tables, Mind map). On claude.ai the tables live in the page's private per-person database; on GitHub Pages they live in IndexedDB in your browser; the Python app keeps them in SQLite under `~/.mnemo`. Download your whole brain as JSON at any time and load it anywhere.
+* **It does not slow down as it grows:** saves write only the records that changed (about 3 KB per message, flat), recall uses an inverted word index over a contiguous embedding matrix, and each network is capped. One bot run to 2,000 messages settles at about 14 ms per message once the networks hit their cap ([reports/browser_brain.json](reports/browser_brain.json)).
+* **Other chatbots can teach it:** the Import tab gives you a prompt to paste into ChatGPT, Gemini or any assistant that knows you. Paste the answer back, tick the facts you agree with, and each one is stored with its source so you can see what came from where.
+
+The browser brain is checked in CI on six held-out simulated people: taste AUC 0.777 (kNN 0.763, network alone 0.719), every belief correct after opinion flips, 69 of 69 memory questions answered.
+
 ## Try it
 
 ```bash
@@ -60,15 +73,17 @@ Everything stays in one folder on your machine; with no API key there are no net
 ## Repository
 
 ```
-mnemo/      the system: encoder, growing networks, learners, memory, extractor, responder, mind, server, interface
+mnemo/      the system: encoder, growing networks, learners, memory, extractor, responder, mind, raising (stages,
+            graph, guess game, importer), server
+mnemo/web/  the interface and the browser brain (brain.js, store.js, face.js), with node tests
 eval/       run_eval.py (personas x configurations), figures.py
-tests/      41 tests: function-preserving growth, replay, EWC, extraction, belief revision, retrieval,
-            exact forgetting, persistence, API and token guard, self-check, offline mode
+tests/      49 Python tests: function-preserving growth, replay, EWC, extraction, belief revision, retrieval,
+            exact forgetting, persistence, stages, graph, importer, API and token guard, self-check, offline mode
 reports/    eval.json and runs.json from the final run; long_horizon/; reports_v1/ is the first held-out run
 docs/       ARCHITECTURE, DECISIONS, EVALUATION, PRIVACY, DEMO, figures
 ```
 
-`make test`, `make eval`, `make figures`. CI runs lint, tests and a small evaluation on every push.
+`make test`, `make eval`, `make figures`. CI runs lint, the Python tests and a small evaluation, plus the browser brain's 10 node tests and its six-person learning check, on every push. The evaluation above runs with stages off (`MindConfig(stages=False)`), so v2 reproduces the v1 numbers exactly.
 
 ![Mobile](docs/img/mobile.png)
 

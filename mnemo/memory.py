@@ -26,6 +26,14 @@ CREATE TABLE IF NOT EXISTS facts(id INTEGER PRIMARY KEY, kind TEXT, obj TEXT, no
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, ts REAL, type TEXT, payload TEXT);
 CREATE TABLE IF NOT EXISTS replies(id TEXT PRIMARY KEY, ts REAL, text TEXT, payload TEXT, feedback INT);
 CREATE INDEX IF NOT EXISTS facts_norm ON facts(norm);
+CREATE INDEX IF NOT EXISTS episodes_role ON episodes(role);
+CREATE INDEX IF NOT EXISTS replies_ts ON replies(ts);
+CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY, type TEXT, label TEXT, weight REAL, first REAL, last REAL);
+CREATE TABLE IF NOT EXISTS edges(id TEXT PRIMARY KEY, a TEXT, b TEXT, rel TEXT, weight REAL, first REAL, last REAL, live INT);
+CREATE INDEX IF NOT EXISTS edges_a ON edges(a);
+CREATE INDEX IF NOT EXISTS edges_b ON edges(b);
+CREATE TABLE IF NOT EXISTS guesses(id INTEGER PRIMARY KEY, ts REAL, item TEXT, p REAL, y INT, correct INT, source TEXT, stage INT);
+CREATE TABLE IF NOT EXISTS bot(key TEXT PRIMARY KEY, value TEXT);
 """
 POLAR = {"like": 1, "hobby": 1, "dislike": -1, "pain": -1}
 RANK_FEATURES = ["similarity", "keywords", "recency", "importance", "reuse", "has_fact", "same_topic"]
@@ -73,6 +81,11 @@ class Memory:
         self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        for table in ("facts", "episodes"):  # older databases: add the column that says where a record came from
+            if "source" not in {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN source TEXT DEFAULT 'chat'")
+        self.db.commit()
+        self.source = "chat"  # where facts being written now came from: chat, game, or import:<bot>
         self.ranker = MemoryRanker()
         self._load_index()
 
@@ -225,9 +238,10 @@ class Memory:
         return {"action": "new", "obj": norm, "kind": kind, "detail": detail, "id": self._insert(kind, obj, norm, detail, valence, confidence, ts, episode_id)}
 
     def _insert(self, kind, obj, norm, detail, valence, confidence, ts, episode_id, status="active") -> int:
-        cur = self.db.execute("INSERT INTO facts(kind,obj,norm,detail,valence,confidence,status,first_seen,last_seen,mentions,episode_id,history) "
-                              "VALUES (?,?,?,?,?,?,?,?,?,1,?,?)",
-                              (kind, obj, norm, detail, valence, confidence, status, ts, ts, episode_id, json.dumps([{"ts": ts, "event": "learned"}])))
+        why = "learned" if self.source == "chat" else f"learned from {self.source.replace('import:', '')}"
+        cur = self.db.execute("INSERT INTO facts(kind,obj,norm,detail,valence,confidence,status,first_seen,last_seen,mentions,episode_id,history,source) "
+                              "VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?)",
+                              (kind, obj, norm, detail, valence, confidence, status, ts, ts, episode_id, json.dumps([{"ts": ts, "event": why}]), self.source))
         self.db.commit()
         self.mark_fact_episode(episode_id)
         return cur.lastrowid

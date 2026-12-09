@@ -21,3 +21,14 @@ jobs:
         run: pytest -q
       - name: Smoke eval (2 personas, 20 days, full system)
         run: python -m eval.run_eval --personas 2 --days 20 --configs full --workers 1 --out reports_ci
+  browser-brain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests
+        run: node --test mnemo/web/test/*.test.mjs
+      - name: Learns six held-out simulated people
+        run: node mnemo/web/test/learn.mjs

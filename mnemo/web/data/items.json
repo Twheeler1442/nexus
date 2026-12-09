@@ -1,0 +1,523 @@
+{
+"categories": [
+"outdoors",
+"music",
+"food",
+"tech",
+"arts",
+"sports",
+"social",
+"screen",
+"places",
+"animals",
+"drinks",
+"games",
+"everyday"
+],
+"items": [
+{
+"item": "hiking",
+"category": "outdoors"
+},
+{
+"item": "trail running",
+"category": "outdoors"
+},
+{
+"item": "camping",
+"category": "outdoors"
+},
+{
+"item": "kayaking",
+"category": "outdoors"
+},
+{
+"item": "rock climbing",
+"category": "outdoors"
+},
+{
+"item": "fishing",
+"category": "outdoors"
+},
+{
+"item": "skiing",
+"category": "outdoors"
+},
+{
+"item": "snowboarding",
+"category": "outdoors"
+},
+{
+"item": "mountain biking",
+"category": "outdoors"
+},
+{
+"item": "surfing",
+"category": "outdoors"
+},
+{
+"item": "jazz",
+"category": "music"
+},
+{
+"item": "metal",
+"category": "music"
+},
+{
+"item": "country music",
+"category": "music"
+},
+{
+"item": "hip hop",
+"category": "music"
+},
+{
+"item": "classical music",
+"category": "music"
+},
+{
+"item": "techno",
+"category": "music"
+},
+{
+"item": "punk rock",
+"category": "music"
+},
+{
+"item": "opera",
+"category": "music"
+},
+{
+"item": "indie rock",
+"category": "music"
+},
+{
+"item": "reggae",
+"category": "music"
+},
+{
+"item": "sushi",
+"category": "food"
+},
+{
+"item": "tacos",
+"category": "food"
+},
+{
+"item": "pizza",
+"category": "food"
+},
+{
+"item": "ramen",
+"category": "food"
+},
+{
+"item": "barbecue",
+"category": "food"
+},
+{
+"item": "salad",
+"category": "food"
+},
+{
+"item": "curry",
+"category": "food"
+},
+{
+"item": "burgers",
+"category": "food"
+},
+{
+"item": "pho",
+"category": "food"
+},
+{
+"item": "dumplings",
+"category": "food"
+},
+{
+"item": "coding",
+"category": "tech"
+},
+{
+"item": "gaming",
+"category": "tech"
+},
+{
+"item": "robotics",
+"category": "tech"
+},
+{
+"item": "crypto",
+"category": "tech"
+},
+{
+"item": "gadgets",
+"category": "tech"
+},
+{
+"item": "machine learning",
+"category": "tech"
+},
+{
+"item": "3d printing",
+"category": "tech"
+},
+{
+"item": "linux",
+"category": "tech"
+},
+{
+"item": "virtual reality",
+"category": "tech"
+},
+{
+"item": "drones",
+"category": "tech"
+},
+{
+"item": "painting",
+"category": "arts"
+},
+{
+"item": "photography",
+"category": "arts"
+},
+{
+"item": "writing",
+"category": "arts"
+},
+{
+"item": "poetry",
+"category": "arts"
+},
+{
+"item": "knitting",
+"category": "arts"
+},
+{
+"item": "pottery",
+"category": "arts"
+},
+{
+"item": "drawing",
+"category": "arts"
+},
+{
+"item": "sculpting",
+"category": "arts"
+},
+{
+"item": "calligraphy",
+"category": "arts"
+},
+{
+"item": "woodworking",
+"category": "arts"
+},
+{
+"item": "hockey",
+"category": "sports"
+},
+{
+"item": "football",
+"category": "sports"
+},
+{
+"item": "basketball",
+"category": "sports"
+},
+{
+"item": "soccer",
+"category": "sports"
+},
+{
+"item": "baseball",
+"category": "sports"
+},
+{
+"item": "tennis",
+"category": "sports"
+},
+{
+"item": "golf",
+"category": "sports"
+},
+{
+"item": "boxing",
+"category": "sports"
+},
+{
+"item": "formula one",
+"category": "sports"
+},
+{
+"item": "volleyball",
+"category": "sports"
+},
+{
+"item": "parties",
+"category": "social"
+},
+{
+"item": "concerts",
+"category": "social"
+},
+{
+"item": "nightclubs",
+"category": "social"
+},
+{
+"item": "karaoke",
+"category": "social"
+},
+{
+"item": "board games",
+"category": "social"
+},
+{
+"item": "trivia nights",
+"category": "social"
+},
+{
+"item": "festivals",
+"category": "social"
+},
+{
+"item": "dinner parties",
+"category": "social"
+},
+{
+"item": "bowling",
+"category": "social"
+},
+{
+"item": "dancing",
+"category": "social"
+},
+{
+"item": "horror movies",
+"category": "screen"
+},
+{
+"item": "anime",
+"category": "screen"
+},
+{
+"item": "reality tv",
+"category": "screen"
+},
+{
+"item": "documentaries",
+"category": "screen"
+},
+{
+"item": "sitcoms",
+"category": "screen"
+},
+{
+"item": "science fiction",
+"category": "screen"
+},
+{
+"item": "true crime",
+"category": "screen"
+},
+{
+"item": "cartoons",
+"category": "screen"
+},
+{
+"item": "dramas",
+"category": "screen"
+},
+{
+"item": "game shows",
+"category": "screen"
+},
+{
+"item": "beaches",
+"category": "places"
+},
+{
+"item": "big cities",
+"category": "places"
+},
+{
+"item": "small towns",
+"category": "places"
+},
+{
+"item": "mountains",
+"category": "places"
+},
+{
+"item": "museums",
+"category": "places"
+},
+{
+"item": "road trips",
+"category": "places"
+},
+{
+"item": "camping trips",
+"category": "places"
+},
+{
+"item": "theme parks",
+"category": "places"
+},
+{
+"item": "national parks",
+"category": "places"
+},
+{
+"item": "coffee shops",
+"category": "places"
+},
+{
+"item": "dogs",
+"category": "animals"
+},
+{
+"item": "cats",
+"category": "animals"
+},
+{
+"item": "horses",
+"category": "animals"
+},
+{
+"item": "birds",
+"category": "animals"
+},
+{
+"item": "snakes",
+"category": "animals"
+},
+{
+"item": "spiders",
+"category": "animals"
+},
+{
+"item": "fish tanks",
+"category": "animals"
+},
+{
+"item": "farm animals",
+"category": "animals"
+},
+{
+"item": "coffee",
+"category": "drinks"
+},
+{
+"item": "tea",
+"category": "drinks"
+},
+{
+"item": "craft beer",
+"category": "drinks"
+},
+{
+"item": "wine",
+"category": "drinks"
+},
+{
+"item": "energy drinks",
+"category": "drinks"
+},
+{
+"item": "smoothies",
+"category": "drinks"
+},
+{
+"item": "whiskey",
+"category": "drinks"
+},
+{
+"item": "kombucha",
+"category": "drinks"
+},
+{
+"item": "chess",
+"category": "games"
+},
+{
+"item": "video games",
+"category": "games"
+},
+{
+"item": "card games",
+"category": "games"
+},
+{
+"item": "puzzles",
+"category": "games"
+},
+{
+"item": "escape rooms",
+"category": "games"
+},
+{
+"item": "fantasy football",
+"category": "games"
+},
+{
+"item": "trivia",
+"category": "games"
+},
+{
+"item": "crosswords",
+"category": "games"
+},
+{
+"item": "mornings",
+"category": "everyday"
+},
+{
+"item": "late nights",
+"category": "everyday"
+},
+{
+"item": "rainy days",
+"category": "everyday"
+},
+{
+"item": "snow",
+"category": "everyday"
+},
+{
+"item": "summer",
+"category": "everyday"
+},
+{
+"item": "winter",
+"category": "everyday"
+},
+{
+"item": "cooking",
+"category": "everyday"
+},
+{
+"item": "cleaning",
+"category": "everyday"
+},
+{
+"item": "shopping",
+"category": "everyday"
+},
+{
+"item": "working out",
+"category": "everyday"
+},
+{
+"item": "long walks",
+"category": "everyday"
+},
+{
+"item": "naps",
+"category": "everyday"
+}
+]
+}

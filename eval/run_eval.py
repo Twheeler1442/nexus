@@ -51,12 +51,13 @@ from mnemo.stylelm import BOS, UNK, StyleLM  # noqa: E402
 from mnemo.text import Encoder, style_vector, tokens  # noqa: E402
 
 ENC = Encoder()
+# stages=False: every skill is on from the first message, so the learners themselves are what gets measured
 CONFIGS = {
-    "full": MindConfig(use_llm=False),
-    "no_growth": MindConfig(use_llm=False, learner=LearnerConfig(growth=GrowthConfig(enabled=False))),
-    "no_replay_no_ewc": MindConfig(use_llm=False, learner=LearnerConfig(replay=False, ewc=False)),
-    "no_relabel": MindConfig(use_llm=False, relabel_on_correction=False),
-    "fixed_ranker": MindConfig(use_llm=False, ranker_learns=False),
+    "full": MindConfig(use_llm=False, stages=False),
+    "no_growth": MindConfig(use_llm=False, stages=False, learner=LearnerConfig(growth=GrowthConfig(enabled=False))),
+    "no_replay_no_ewc": MindConfig(use_llm=False, stages=False, learner=LearnerConfig(replay=False, ewc=False)),
+    "no_relabel": MindConfig(use_llm=False, stages=False, relabel_on_correction=False),
+    "fixed_ranker": MindConfig(use_llm=False, stages=False, ranker_learns=False),
 }
 
 

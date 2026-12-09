@@ -88,8 +88,10 @@ def demo(a) -> None:
             if rng.random() < 0.4:
                 m.feedback(out["reply_id"], rate(p, out["reply"], rng), ts=ts)
         m.sleep()
+        if not m.name:
+            m.hatch("Echo")
         m.save()
-        print(f"done: {m.n_user} messages, {m.total_params():,} parameters")
+        print(f"done: {m.n_user} messages, {m.total_params():,} parameters, stage {m.stage()['stage']['name']}")
     m.memory.db.close()
     a.no_llm = True
     serve(a)

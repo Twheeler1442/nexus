@@ -1,5 +1,7 @@
 // The hologram: a procedurally built face rendered as light points and scan lines in a projection beam.
-// States drive color and motion: idle (ice), thinking (violet), growth (amber), correction (rose), speaking (mouth).
+// It grows with the bot: a hatchling is a sparse, egg-shaped glow with big eyes; every stage adds points and pulls
+// the shape toward a full face, and shoulders appear once it is a teen. States drive color and motion: idle (ice),
+// thinking (violet), growth (amber), correction (rose), happy (mint), speaking (mouth).
 import * as THREE from "./vendor/three.module.min.js";
 
 const STATE_COLORS = {
@@ -33,6 +35,11 @@ function halfWidth(y) {
   let w = 0.8 * Math.pow(t, 1 / 2.4);
   if (y < -0.12) w *= 1 - 0.4 * Math.pow((-y - 0.12) / 0.92, 1.35);
   return w;
+}
+function eggWidth(y) { return 0.66 * Math.sqrt(Math.max(0, 1 - y * y)) * (1 - 0.14 * y); }
+function eggPoint(x, y, z) { // where a face point sits on the egg it grew from
+  const hw = halfWidth(y), u = hw > 0.01 ? Math.max(-1, Math.min(1, x / hw)) : 0, ew = eggWidth(y * 0.97);
+  return [u * ew, y * 0.97, Math.sign(z || 1) * Math.sqrt(Math.max(0, 1 - u * u)) * ew * 0.95];
 }
 function surfaceZ(x, y) {
   const hw = halfWidth(y);
@@ -71,8 +78,9 @@ export class Hologram {
     this.t0 = performance.now();
     this.uniforms = {
       uTime: { value: 0 }, uColor: { value: this.color }, uScan: { value: -2 }, uPulse: { value: 0 },
-      uGlitch: { value: 0 }, uPx: { value: this.renderer.getPixelRatio() },
+      uGlitch: { value: 0 }, uPx: { value: this.renderer.getPixelRatio() }, uGrowth: { value: 0 }, uDensity: { value: 0.35 },
     };
+    this.growth = 0; this.growthTarget = 0;
     this._buildFace();
     this._buildEyes();
     this._buildMouth();
@@ -93,13 +101,14 @@ export class Hologram {
       uniforms: { ...this.uniforms, uSize: { value: size }, uOpacity: { value: opacity } },
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `
-        uniform float uTime, uSize, uPx, uGlitch, uScan;
+        uniform float uTime, uSize, uPx, uGlitch, uScan, uGrowth, uDensity;
         attribute float aSeed;
         attribute float aShade;
+        attribute vec3 aEgg;
         varying float vDepth, vScan, vSeed, vShade;
         void main() {
           vShade = aShade;
-          vec3 p = position;
+          vec3 p = mix(aEgg, position, uGrowth);
           float row = floor(p.y * 40.0);
           p.x += uGlitch * 0.06 * step(0.92, fract(sin(row * 12.9898 + floor(uTime * 9.0)) * 43758.5453));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -107,7 +116,7 @@ export class Hologram {
           vDepth = clamp(p.z * 1.6 + 0.4, 0.0, 1.0);
           vScan = exp(-pow((p.y - uScan) * 9.0, 2.0));
           vSeed = aSeed;
-          gl_PointSize = uSize * uPx * (0.5 + 0.8 * aShade) * (3.0 / -mv.z);
+          gl_PointSize = aSeed > uDensity ? 0.0 : uSize * uPx * (0.5 + 0.8 * aShade) * (3.0 / -mv.z);
         }`,
       fragmentShader: `
         uniform vec3 uColor; uniform float uOpacity, uPulse, uTime;
@@ -129,12 +138,13 @@ export class Hologram {
       uniforms: { ...this.uniforms, uOpacity: { value: opacity } },
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `
-        uniform float uScan, uGlitch, uTime;
+        uniform float uScan, uGlitch, uTime, uGrowth;
         attribute float aShade;
+        attribute vec3 aEgg;
         varying float vDepth, vScan, vShade;
         void main() {
           vShade = aShade;
-          vec3 p = position;
+          vec3 p = mix(aEgg, position, uGrowth);
           float row = floor(p.y * 40.0);
           p.x += uGlitch * 0.06 * step(0.92, fract(sin(row * 12.9898 + floor(uTime * 9.0)) * 43758.5453));
           vDepth = clamp(p.z * 1.6 + 0.4, 0.0, 1.0);
@@ -154,6 +164,7 @@ export class Hologram {
     const n = pts.length / 3;
     g.setAttribute("aSeed", new THREE.Float32BufferAttribute(extra.seed || Array.from({ length: n }, Math.random), 1));
     g.setAttribute("aShade", new THREE.Float32BufferAttribute(extra.shade || new Array(n).fill(0.7), 1));
+    g.setAttribute("aEgg", new THREE.Float32BufferAttribute(extra.egg || pts, 3));
     return g;
   }
 
@@ -179,13 +190,16 @@ export class Hologram {
       if (hw < 0.05) continue;
       pts.push(hw * Math.cos(th), y, -0.45 * Math.sin(th) * (hw / 0.8)); shades.push(0.3);
     }
-    this.face = new THREE.Points(this._geom(pts, { shade: shades }), this.pointMaterial(3.0, 1.0));
+    const egg = []; for (let k = 0; k < pts.length; k += 3) egg.push(...eggPoint(pts[k], pts[k + 1], pts[k + 2]));
+    this.face = new THREE.Points(this._geom(pts, { shade: shades, egg }), this.pointMaterial(3.0, 1.0));
     this.head.add(this.face);
     const seg = [], segShade = [];
     const push = (a, b) => { seg.push(a[0], a[1], a[2], b[0], b[1], b[2]); segShade.push(a[3], b[3]); };
     rows.forEach((row, j) => { if (j % 2 === 0) for (let i = 0; i < row.length - 1; i++) push(row[i], row[i + 1]); });
     for (let i = 3; i <= NX; i += 6) for (let j = 0; j < rows.length - 1; j++) push(rows[j][i], rows[j + 1][i]);
-    this.lines = new THREE.LineSegments(this._geom(seg, { shade: segShade }), this.lineMaterial(0.28));
+    const segEgg = []; for (let k = 0; k < seg.length; k += 3) segEgg.push(...eggPoint(seg[k], seg[k + 1], seg[k + 2]));
+    this.lineMat = this.lineMaterial(0.28);
+    this.lines = new THREE.LineSegments(this._geom(seg, { shade: segShade, egg: segEgg }), this.lineMat);
     this.head.add(this.lines);
     this._buildBust();
   }
@@ -211,9 +225,9 @@ export class Hologram {
       const rx = y > -1.3 ? 0.3 : Math.min(1.35, 0.42 + (-1.3 - y) * 3.2), rz = y > -1.3 ? 0.28 : 0.38;
       pts.push(rx * Math.cos(a), y, rz * Math.sin(a)); pshade.push(0.2 + 0.5 * Math.sin(a));
     }
-    this.scene.add(new THREE.LineSegments(this._geom(seg, { shade: shades }), this.lineMaterial(0.16)));
+    this.bustLines = new THREE.LineSegments(this._geom(seg, { shade: shades }), this.lineMaterial(0.16));
     this.bust = new THREE.Points(this._geom(pts, { shade: pshade }), this.pointMaterial(2.0, 0.6));
-    this.scene.add(this.bust);
+    this.scene.add(this.bustLines, this.bust);
   }
 
   _ring(cx, cy, cz, r, n, flatten = 0.55) {
@@ -245,7 +259,7 @@ export class Hologram {
       g.add(lids, iris);
       g.position.set(cx, cy, cz);
       this.head.add(g);
-      this.eyes.push({ group: g, iris });
+      this.eyes.push({ group: g, iris, face: [cx, cy, cz], egg: eggPoint(cx, cy, cz).map((v, i) => (i === 2 ? v + 0.03 : v)) });
     }
   }
 
@@ -265,7 +279,8 @@ export class Hologram {
       const curve = 0.018 * (1 - u * u);
       const yU = -0.47 + curve * 0.4 + open * 0.02 * (1 - u * u);
       const yL = -0.49 - curve - open * 0.09 * (1 - u * u);
-      const z = surfaceZ(x, -0.48) + 0.03;
+      const fz = surfaceZ(x, -0.48) + 0.03, ez = eggPoint(x, -0.48, 1)[2] + 0.03, g = this.growth || 0;
+      const z = ez + (fz - ez) * g;
       p.set([x, yU, z], k * 3);
       p.set([x, yL, z], (n + k) * 3);
     }
@@ -295,6 +310,8 @@ export class Hologram {
     this.base = new THREE.LineSegments(this._geom(seg, { shade: new Array(seg.length / 3).fill(0.9) }), this.lineMaterial(0.5));
     this.scene.add(this.base);
   }
+
+  setGrowth(level) { this.growthTarget = Math.max(0, Math.min(1, level)); }
 
   setState(state) {
     this.state = state;
@@ -327,6 +344,14 @@ export class Hologram {
     const t = (now - this.t0) / 1000;
     this.uniforms.uTime.value = t;
     this.color.lerp(this.target, 0.06);
+    this.growth += (this.growthTarget - this.growth) * (this.reduced ? 1 : 0.03);
+    const g = this.growth;
+    this.uniforms.uGrowth.value = 0.15 + 0.85 * g; // even a hatchling has a hint of a face
+    this.uniforms.uDensity.value = 0.3 + 0.7 * g;
+    const bust = Math.max(0, (g - 0.45) / 0.55);
+    this.bust.material.uniforms.uOpacity.value = 0.6 * bust; this.bustLines.material.uniforms.uOpacity.value = 0.16 * bust;
+    this.head.scale.setScalar(0.82 + 0.18 * g);
+    for (const e of this.eyes) { e.group.position.set(...e.egg.map((v, i) => v + (e.face[i] - v) * g)); e.group.scale.x = 1 + 0.9 * (1 - g); }
     const thinking = this.state === "thinking";
     // scan band sweeps top to bottom every few seconds (faster while thinking)
     const period = thinking ? 1.1 : 4.5;
@@ -347,7 +372,7 @@ export class Hologram {
     // blink every few seconds
     if (t > (this.nextBlink || 2)) { this.blink = 1; this.nextBlink = t + 2.5 + Math.random() * 4; }
     this.blink *= 0.8;
-    for (const e of this.eyes) e.group.scale.y = 1 - 0.9 * this.blink;
+    for (const e of this.eyes) e.group.scale.y = (1 + 0.9 * (1 - g)) * (1 - 0.9 * this.blink);
     // mouth
     const speaking = this.speakUntil && now < this.speakUntil;
     const want = speaking ? 0.35 + 0.65 * Math.abs(Math.sin(t * 13) * Math.sin(t * 7.3)) : 0;

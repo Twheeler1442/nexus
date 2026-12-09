@@ -1,5 +1,7 @@
 # The 90-second demo
 
+v2 note: the demo bot is named Echo and reaches Adult after the simulated month; to show raising from scratch, open the page in a fresh browser and hatch a new bot.
+
 `python -m mnemo demo --open` teaches MNEMO 30 days of a simulated person (about 180 messages, under a minute on a laptop), then opens the interface with that mind loaded. Every step below works offline.
 
 | Time | Do | Point at | Say |
