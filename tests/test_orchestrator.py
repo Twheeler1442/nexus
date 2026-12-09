@@ -181,3 +181,16 @@ def test_nothing_connected_gives_a_clear_message(make):
     nx = make(fixture=False)
     t = run(ask(nx, "hello"))
     assert t["status"] == "failed" and "Model Lab" in t["error"]
+
+
+def test_your_primary_and_secondary_come_first_and_fall_back_in_that_order(make, wire):
+    nx = make(fixture=True, keys=["openai", "anthropic"])
+    nx.db.set_setting("routing.pins", {"all": {"primary": "fixture/fixture-echo", "secondary": "anthropic/claude-sonnet-5-5"}, "code": {"primary": "openai/gpt-5.5"}})
+    general = nx.router.rank("general")
+    assert [f"{c.provider_id}/{c.model_id}" for c in general[:2]] == ["fixture/fixture-echo", "anthropic/claude-sonnet-5-5"]
+    assert general[0].parts["pinned"] == "primary" and general[1].parts["pinned"] == "secondary"
+    code = nx.router.rank("code")  # the kind's own primary, the general secondary
+    assert [f"{c.provider_id}/{c.model_id}" for c in code[:2]] == ["openai/gpt-5.5", "anthropic/claude-sonnet-5-5"]
+    t = run(ask(nx, "Hello there [fixture:auth]"))  # the primary refuses, the secondary answers
+    calls = [r["provider_id"] for r in nx.db.q("SELECT provider_id FROM provider_calls WHERE task_id = ? ORDER BY started_at", (t["task_id"],))]
+    assert calls[:2] == ["fixture", "anthropic"] and t["status"] == "completed"

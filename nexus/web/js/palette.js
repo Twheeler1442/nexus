@@ -49,6 +49,22 @@ export const REGION_LABEL = {
   occipital: "Occipital: images", cerebellum: "Cerebellum: workflow coordination", brainstem: "Brainstem: system monitoring", corpus_callosum: "Corpus callosum: module exchange",
   thalamus: "Thalamus: routing relay", hippocampus: "Hippocampus: memory", amygdala: "Amygdala: context classification",
 };
+// The Regions tab: each region's colour (the category of work that lights it) and the NEXUS work mapped to it.
+// This is a labelled metaphor for which module is busy, not a claim about how models compute.
+export const REGION_INFO = {
+  prefrontal: { name: "Prefrontal cortex", color: COLORS.planning, tasks: ["Choosing a route and a model", "Planning and agent plans", "Council convening and synthesis", "Budget and approval decisions"] },
+  motor: { name: "Motor cortex", color: COLORS.voice, tasks: ["Speech and lip movement", "Tool steps"] },
+  parietal: { name: "Parietal lobe", color: COLORS.analysis, tasks: ["Database queries and SQL", "Research sources and data analysis"] },
+  temporal: { name: "Temporal lobe", color: COLORS.language, tasks: ["Model requests and answers", "Documents being read", "Speech in and out"] },
+  occipital: { name: "Occipital lobe", color: COLORS.general, tasks: ["Images (when a vision model is used)"] },
+  cerebellum: { name: "Cerebellum", color: COLORS.general, tasks: ["Task lifecycle: created, started, finished", "Workflow coordination"] },
+  brainstem: { name: "Brainstem", color: COLORS.general, tasks: ["System health and task state"] },
+  corpus_callosum: { name: "Corpus callosum", color: COLORS.language, tasks: ["Exchange between NEXUS and a model"] },
+  thalamus: { name: "Thalamus", color: COLORS.planning, tasks: ["Routing relay: sending work to the right module"] },
+  hippocampus: { name: "Hippocampus", color: COLORS.memory, tasks: ["Memory and profile retrieval", "Context search", "Document recall"] },
+  amygdala: { name: "Amygdala", color: COLORS.approval, tasks: ["Classifying context as sensitive or local-only", "Withholding items by your rules"] },
+};
+
 export function regionsFor(ev) {
   const t = ev.type || "";
   const out = [];

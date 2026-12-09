@@ -150,7 +150,37 @@ async function routing(body) {
       { empty: "No usable models. Connect a provider first." }));
   };
   q.onkeydown = (e) => { if (e.key === "Enter") preview(); };
-  mount(body, h("div", { class: "card" }, h("h3", {}, "Weights"), h("p", {}, "Each usable model is scored on these and the best one answers; the next ones are fallbacks. Reliability and latency are measured from your own recent calls."),
+
+  // your order on top of the scores: a primary and a secondary for all requests, and per kind if you want
+  const usable = ctx.S.usable || [];
+  const name = (u) => { const p = provs.find((x) => x.provider_id === u.provider_id); return `${p ? p.label : u.provider_id} · ${u.model_id}`; };
+  const opts = (none) => [["", none], ...usable.map((u) => [`${u.provider_id}/${u.model_id}`, name(u)])];
+  const pins = JSON.parse(JSON.stringify(s["routing.pins"] || {}));
+  const pinRow = (k, label) => {
+    const cur = pins[k] || {};
+    const pri = select(opts(k === "all" ? "Let the scores decide" : "Same as all requests"), cur.primary || "");
+    const sec = select(opts(k === "all" ? "Let the scores decide" : "Same as all requests"), cur.secondary || "");
+    const set = () => { pins[k] = { primary: pri.value || undefined, secondary: sec.value || undefined }; if (!pri.value && !sec.value) delete pins[k]; };
+    pri.onchange = set; sec.onchange = set;
+    return h("div", { class: "pin-row" }, h("span", {}, label), field("Primary", pri), field("Secondary", sec));
+  };
+  const kindLabel = { general: "General", code: "Code", review: "Review", web: "Web and research", documents: "Documents", planning: "Planning", synthesis: "Synthesis", vision: "Images", long_context: "Long context" };
+  const priority = h("div", { class: "card" }, h("h3", {}, "Priority"),
+    h("p", {}, "Intelligent routing tries your primary first and your secondary if the primary fails or is out of budget, then the best of the rest by score. Leave both on \"Let the scores decide\" for fully automatic routing."),
+    pinRow("all", "All requests"),
+    h("details", {}, h("summary", {}, "Different picks for a kind of request"), ...kinds.map((k) => pinRow(k, kindLabel[k] || k))),
+    h("button", { class: "btn primary", onclick: async () => { await guard(() => api().patch("/api/settings", { "routing.pins": pins }), "Priority saved"); await ctx.refresh(); ctx.command && ctx.command.renderModes(); preview(); } }, "Save priority"));
+
+  // who does what: the model each agent uses
+  const agents = await api().get("/api/agents");
+  const who = h("div", { class: "card" }, h("h3", {}, "Who does what"),
+    h("p", {}, "The model each agent uses when you run it in Agent mode. Routed automatically follows your priority above."),
+    ...agents.map((a) => {
+      const sel = select([["", "Routed automatically"], ...usable.map((u) => [`${u.provider_id}/${u.model_id}`, name(u)])], a.provider_id ? `${a.provider_id}/${a.model_id}` : "");
+      sel.onchange = async () => { const [pid, ...mid] = sel.value.split("/"); await guard(() => api().put(`/api/agents/${a.agent_id}/model`, { provider_id: pid || null, model_id: mid.length ? mid.join("/") : null }), `${a.name} assigned`); ctx.refresh(); };
+      return h("div", { class: "pin-row" }, h("span", {}, h("b", {}, a.name), h("br"), h("small", { class: "note" }, a.role || "")), sel);
+    }));
+  mount(body, priority, who, h("div", { class: "card" }, h("h3", {}, "Weights"), h("p", {}, "Each usable model is scored on these and the best one answers; the next ones are fallbacks. Reliability and latency are measured from your own recent calls."),
     h("div", { class: "form" }, sliders),
     h("h3", { style: { marginTop: "12px" } }, "Preferred provider per kind of request"), h("div", { class: "form" }, prefSel),
     h("button", { class: "btn primary", onclick: async () => { await guard(() => api().patch("/api/settings", { "routing.weights": w, "routing.preferences": Object.fromEntries(Object.entries(prefs).filter(([, v]) => v)) }), "Routing saved"); preview(); } }, "Save routing")),

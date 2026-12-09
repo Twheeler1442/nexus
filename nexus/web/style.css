@@ -400,3 +400,22 @@ pre.ans { white-space: pre-wrap; margin: 6px 0 0; font: 13.5px/1.5 var(--body); 
 .relay-msg { max-height: 200px; overflow: auto; white-space: pre-wrap; font-size: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0,0,0,.3); }
 .card-sub { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 6px; }
 @media (max-width: 820px) { .relay-dock { left: 8px; right: 8px; width: auto; bottom: 120px; } }
+
+/* ------------------------------------------------------------- regions tab, priority picks */
+.region { display: grid; gap: 4px; width: 100%; text-align: left; padding: 9px 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.015); color: var(--text, #c9d6de); cursor: pointer; font: inherit; }
+.region:hover { border-color: var(--line-2); background: rgba(72,224,255,.04); }
+.region.on { border-color: var(--cyan); box-shadow: 0 0 0 1px rgba(72,224,255,.35), 0 0 18px rgba(72,224,255,.12); }
+.region:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.region-top { display: flex; align-items: center; gap: 8px; }
+.region-top i { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 8px currentColor; }
+.region-top b { font: 600 13.5px var(--sc); color: var(--white); flex: 1; }
+.region-n, .region-last { font: 500 11.5px var(--sc); color: var(--dim); }
+.region-bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.region-bar em { display: block; height: 100%; transition: width .3s; }
+.region-tasks { font-size: 12.5px; color: var(--text, #c9d6de); }
+.region-label { position: absolute; transform: translate(-50%, -140%); padding: 4px 9px; border: 1px solid var(--cyan); border-radius: 6px; background: rgba(8,11,15,.86); font: 600 12px var(--sc); color: var(--white); white-space: nowrap; }
+.region-label[hidden] { display: none; }
+.pin-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr) minmax(0, 2fr); gap: 8px 12px; align-items: end; padding: 8px 0; border-top: 1px solid var(--line); }
+.pin-row > span { align-self: center; font: 600 13px var(--sc); color: var(--white); }
+.pin-row:has(> select:only-of-type) { grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr); }
+@media (max-width: 820px) { .pin-row { grid-template-columns: 1fr; } }

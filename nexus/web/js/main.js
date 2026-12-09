@@ -6,6 +6,7 @@ import { $, $$, fmt, h, toast } from "./ui.js";
 import { Voice } from "./voice.js";
 import { badge, welcome } from "./editions.js";
 import { HUD } from "./hud.js";
+import { RegionsPane } from "./regions.js";
 import { openRouterFinish, RelayDock } from "./relay.js";
 import { EDITION, IN_BROWSER, info as runtimeInfo, onRuntime, start as startRuntime } from "./runtime.js";
 
@@ -115,6 +116,7 @@ export function openTab(tab) {
   for (const b of $$("#side-tabs button")) b.classList.toggle("on", b.dataset.tab === tab);
   for (const p of $$(".pane")) p.classList.toggle("on", p.id === `pane-${tab}`);
   if (innerWidth <= 820) $("#side").classList.add("open");
+  if (tab === "regions") { S.regions && S.regions.render(); return; }
   S.command && S.command.renderPane(tab);
 }
 ctx.openTab = openTab;
@@ -199,6 +201,8 @@ async function start() {
   live.on((m) => S.command.onMessage(m));
   if (S.view && S.view.renderer) { S.hud = new HUD($("#stage"), S); S.hud.setState(st); live.on((m) => S.hud.onMessage(m)); }
   S.relays = new RelayDock(ctx);
+  S.regions = new RegionsPane(S);
+  live.on((m) => S.regions.onMessage(m));
   live.on((m) => { if (m.kind === "relay" || m.kind === "relay_done") S.relays.onMessage(m); });
   const orCode = new URLSearchParams(location.search).get("code");
   if (orCode) {

@@ -25,7 +25,7 @@ export const PRESETS = {
   "Minimalist workspace": { base: "#9fb3c8", density: 0.5, speed: 1, trails: 2, nodeSize: 3.6, linkOpacity: 0.04, glow: 0.7, drift: false },
   "Diagnostic mode": { base: "#48e0ff", density: 0.8, speed: 1, trails: 3, nodeSize: 4, linkOpacity: 0.14, glow: 0.9, drift: false, mode: "diagnostic" },
 };
-export const DEFAULT_PREFS = { preset: "Neural laboratory", ...PRESETS["Neural laboratory"], quality: "auto", fpsCap: 60, reduced: null, labels: true, bloom: true, detail: "auto" };
+export const DEFAULT_PREFS = { preset: "Neural laboratory", ...PRESETS["Neural laboratory"], quality: "auto", fpsCap: 60, reduced: null, labels: true, bloom: true, detail: "auto", solidity: 1.35 };
 
 const CAMS = {
   face: [[0, 0.1, 4.6], [0, 0.02, 0]], head: [[3.4, 0.85, 4.1], [0, 0.12, -0.35]], brain: [[2.9, 1.1, 2.9], [0, 0, 0]], split: [[0, 0.1, 5.4], [0, 0.02, 0]],
@@ -250,6 +250,7 @@ export class View {
     if (!!this.composer !== (this.prefs.bloom !== false && q !== "low")) this.setupBloom();
     else if (this.composer && this.w) { this.composer.setPixelRatio(pr); this.composer.setSize(this.w, this.h); }
     this.brain.setColor(this.prefs.base);
+    this.brain.setSolidity(this.prefs.solidity ?? 1.35);
     this.face.setColor(this.prefs.base);
     if (this.network.density !== this.prefs.density || this.network.trail !== this.prefs.trails) {
       this.network.density = this.prefs.density; this.network.trail = this.prefs.trails; this.network.build();

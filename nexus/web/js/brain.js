@@ -9,9 +9,11 @@ attribute float depth;
 attribute float region;
 uniform float uAct[11];
 uniform vec3 uRegCol[11];
-varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vGlow; varying float vAct; varying vec3 vW;
+uniform float uFocus;
+varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vGlow; varying float vAct; varying vec3 vW; varying float vSel;
 void main() {
   int r = int(region + 0.5);
+  vSel = uFocus < 0.0 ? 1.0 : (abs(region - uFocus) < 0.5 ? 1.0 : 0.28);
   float a = uAct[r];
   vAct = a; vGlow = uRegCol[r] * a;
   vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz;
@@ -21,8 +23,8 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = /* glsl */ `
-uniform vec3 uBase; uniform float uOpacity; uniform float uTime; uniform vec4 uClip; uniform float uSolid; uniform float uDetail;
-varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vGlow; varying float vAct; varying vec3 vW;
+uniform vec3 uBase; uniform float uOpacity; uniform float uTime; uniform vec4 uClip; uniform float uSolid; uniform float uDetail; uniform float uSolidity;
+varying vec3 vN; varying vec3 vV; varying float vDepth; varying vec3 vGlow; varying float vAct; varying vec3 vW; varying float vSel;
 void main() {
   if (dot(vW, uClip.xyz) > uClip.w) discard;
   float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
@@ -34,13 +36,14 @@ void main() {
   float dd = vDepth * 9.0; float fw = max(fwidth(dd), 1e-4); float fd = min(fract(dd), 1.0 - fract(dd));
   float iso = (1.0 - smoothstep(0.0, fw * 1.4, fd)) * uDetail;
   col += (uBase * 0.55 + vGlow * 0.8) * iso * (0.35 + 0.65 * crown);
-  float alpha = (0.045 + 0.4 * fr + 0.12 * crown + vAct * 0.3 + uSolid + iso * 0.07) * uOpacity;
-  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+  // solidity raises the body of the surface (not the rim), so the brain reads as a volume rather than a shell
+  float alpha = ((0.045 + 0.12 * crown) * uSolidity + 0.4 * fr + vAct * 0.3 + uSolid + iso * 0.07) * uOpacity * vSel;
+  gl_FragColor = vec4(col * mix(0.45, 1.0, vSel), clamp(alpha, 0.0, 0.95));
 }`;
 const PVERT = /* glsl */ `
 attribute float depth;
 attribute float region;
-uniform float uAct[11]; uniform vec3 uRegCol[11]; uniform float uSize; uniform float uPixel;
+uniform float uAct[11]; uniform vec3 uRegCol[11]; uniform float uSize; uniform float uPixel; uniform float uFocus;
 varying vec3 vCol; varying float vA; varying vec3 vW;
 uniform vec3 uBase;
 void main() {
@@ -50,7 +53,7 @@ void main() {
   vec4 mv = viewMatrix * wp;
   float crown = 1.0 - depth;
   vCol = uBase * (0.35 + 0.65 * crown) + uRegCol[r] * a * 0.8;
-  vA = (0.07 + 0.2 * crown) * (0.55 + a * 0.7);
+  vA = (0.07 + 0.2 * crown) * (0.55 + a * 0.7) * (uFocus < 0.0 ? 1.0 : (abs(region - uFocus) < 0.5 ? 1.4 : 0.25));
   gl_PointSize = uSize * uPixel * (1.0 + a) / -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -86,11 +89,12 @@ export class Brain {
     this.group = new THREE.Group();
     this.group.name = "brain";
     this.act = new Float32Array(11);
+    this.focusIdx = -1;
     this.regCol = Array.from({ length: 11 }, () => new THREE.Color("#48e0ff"));
     this.lastLit = Array.from({ length: 11 }, () => []);
     this.uniforms = {
       uTime: { value: 0 }, uBase: { value: new THREE.Color("#6fd9ff") }, uOpacity: { value: 1 }, uClip: { value: new THREE.Vector4(0, 0, 0, 99) },
-      uAct: { value: this.act }, uRegCol: { value: this.regCol }, uSolid: { value: 0 }, uDetail: { value: 1 }, uGain: { value: 1 }, uSize: { value: 1.7 }, uPixel: { value: 1 },
+      uAct: { value: this.act }, uRegCol: { value: this.regCol }, uSolid: { value: 0 }, uDetail: { value: 1 }, uGain: { value: 1 }, uFocus: { value: -1 }, uSolidity: { value: 1.35 }, uSize: { value: 1.7 }, uPixel: { value: 1 },
     };
     this.parts = {};
     this.regionCenters = {};
@@ -161,6 +165,15 @@ export class Brain {
     }
   }
 
+  // a region you picked in the Regions tab: held lit in its colour, everything else dimmed, until you pick it again
+  focus(name, hex) {
+    const i = name ? REGIONS.indexOf(name) : -1;
+    this.focusIdx = i;
+    this.focusRgb = i >= 0 && hex ? hexToRgb(hex) : null;
+    this.uniforms.uFocus.value = i;
+  }
+  setSolidity(v) { this.uniforms.uSolidity.value = v; }
+
   setExploded(on) { this.explodeTarget = on ? 1 : 0; }
   setSection(on) { this.uniforms.uClip.value.set(on ? 1 : 0, 0, 0, on ? 0.0 : 99); }
   setOpacity(v) { this.uniforms.uOpacity.value = v; }
@@ -171,6 +184,7 @@ export class Brain {
     this.uniforms.uTime.value = reduced ? 0 : t;
     const k = Math.exp(-dt / 1.1);
     for (let i = 0; i < 11; i++) this.act[i] *= k;
+    if (this.focusIdx >= 0) { this.act[this.focusIdx] = Math.max(this.act[this.focusIdx], 0.7); if (this.focusRgb) this.regCol[this.focusIdx].setRGB(...this.focusRgb); }
     this.explode += (this.explodeTarget - this.explode) * Math.min(1, dt * (reduced ? 30 : 4));
     for (const [name, off] of Object.entries(EXPLODE)) {
       const holder = this.parts[name];

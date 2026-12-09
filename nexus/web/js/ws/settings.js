@@ -74,7 +74,7 @@ function visual(body) {
   detail.onchange = () => { save({ detail: detail.value }); toast("Brain detail applies the next time NEXUS opens."); };
   mount(body, h("div", { class: "card" }, h("h3", {}, "Presets"), field("Preset", preset),
     h("h3", { style: { marginTop: "12px" } }, "Fine tuning"),
-    h("div", { class: "form" }, field("Hologram colour", color), range("glow", 0.4, 1.6, 0.05, "Glow"), range("density", 0.3, 2, 0.1, "Particle density"), range("speed", 0.3, 2.5, 0.1, "Dot speed (display only)"),
+    h("div", { class: "form" }, field("Hologram colour", color), range("glow", 0.4, 1.6, 0.05, "Glow"), range("solidity", 0.8, 2.4, 0.05, "Brain solidity"), range("density", 0.3, 2, 0.1, "Particle density"), range("speed", 0.3, 2.5, 0.1, "Dot speed (display only)"),
       range("trails", 0, 12, 1, "Trail length"), range("nodeSize", 2, 9, 0.2, "Node size"), range("linkOpacity", 0, 0.3, 0.01, "Link brightness"),
       field("Graphics quality", quality), field("Frame-rate cap", fps), field("Motion", reduced), h("label", { class: "tog" }, drift, "Camera drift (labelled as decoration)"), h("label", { class: "tog" }, labels, "Labels"),
       field("Brain detail", detail), h("label", { class: "tog" }, bloom, "Bloom (light bleeding from bright parts)"), h("label", { class: "tog" }, hud, "Telemetry ring and readouts")),

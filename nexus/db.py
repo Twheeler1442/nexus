@@ -399,6 +399,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "budget.assumed_out_per_mtok": 75.0,
     "routing.weights": {"capability": 1.0, "reliability": 0.6, "cost": 0.5, "latency": 0.3, "preference": 0.8, "benchmark": 0.4},
     "routing.version": 1,
+    # your own order on top of the scores: {"all" or a kind of request: {"primary": "provider/model", "secondary": "provider/model"}}
+    "routing.pins": {},
     "council.max_models": 3,
     "council.critique_rounds": 1,
     "rag.chunk_chars": 900,

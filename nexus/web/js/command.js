@@ -53,13 +53,30 @@ export class Command {
     new ResizeObserver(() => this.syncInset()).observe($("#transcript"));
   }
 
+  // The head speaks: bring the face into view if the current view has none, then speak with lip sync.
+  sayAloud(m) {
+    const v = this.ctx.view;
+    if (v && !["face", "head", "split"].includes(v.mode)) { const b = document.querySelector('[data-mode="head"]'); if (b) b.click(); }
+    this.ctx.voice.speak(m.text, { taskId: m.task_id, traceId: m.trace_id });
+  }
+
   // ------------------------------------------------------------------------------------------- composer
   renderModes() {
+    const ra = $("#read-aloud");
+    try { ra.checked = localStorage.getItem("nexus-read-aloud") === "1"; } catch { /* fine */ }
+    ra.onchange = () => { try { localStorage.setItem("nexus-read-aloud", ra.checked ? "1" : "0"); } catch { /* fine */ } };
     const sel = $("#mode");
     sel.replaceChildren(...Object.entries(MODE_LABEL).map(([k, v]) => h("option", { value: k }, v)));
     try { sel.value = localStorage.getItem("nexus-chat-mode") || "auto"; } catch { sel.value = "auto"; }
     const models = $("#model");
-    models.replaceChildren(...this.S.usable.map((u) => h("option", { value: `${u.provider_id}/${u.model_id}` }, `${u.provider_id} / ${u.model_id}${u.provider_id === "fixture" ? " (test fixture)" : ""}`)));
+    // the active connections, beside the mode: Automatic lets routing choose (your primary and secondary first)
+    const label = (u) => { const p = (this.S.providers || []).find((x) => x.provider_id === u.provider_id); return `${p ? p.label : u.provider_id} · ${u.model_id}`; };
+    const pins = (this.S.settings["routing.pins"] || {}).all || {};
+    const tag = (id) => (pins.primary === id ? "  (primary)" : pins.secondary === id ? "  (secondary)" : "");
+    const keep = models.value;
+    models.replaceChildren(h("option", { value: "" }, "Automatic: best connected model"),
+      ...this.S.usable.map((u) => { const id = `${u.provider_id}/${u.model_id}`; return h("option", { value: id }, `${label(u)}${u.provider_id === "fixture" ? " (test fixture)" : ""}${tag(id)}`); }));
+    if ([...models.options].some((o) => o.value === keep)) models.value = keep;
     const agents = $("#agent");
     agents.replaceChildren(...this.S.agents.map((a) => h("option", { value: a.agent_id }, a.name)));
     const council = $("#council");
@@ -68,7 +85,7 @@ export class Command {
     council.size = Math.min(3, Math.max(1, provs.length));
     const sync = () => {
       const m = sel.value;
-      $("#model-wrap").hidden = m !== "manual";
+      $("#model-wrap").hidden = !["auto", "instant", "manual"].includes(m);
       $("#agent-wrap").hidden = m !== "agent";
       $("#council-wrap").hidden = m !== "council";
       sel.title = MODE_HINT[m];
@@ -115,7 +132,9 @@ export class Command {
     const mode = $("#mode").value;
     const body = { text, mode, conversation_id: this.conv, private: $("#private").checked, memory: $("#use-memory").checked,
       exclude_ids: [...this.exclusions], doc_ids: this.attachments.map((d) => d.document_id) };
-    if (mode === "manual") { const [p, ...m] = $("#model").value.split("/"); body.provider_id = p; body.model_id = m.join("/"); }
+    const picked = $("#model").value;
+    if (picked && ["auto", "instant", "manual"].includes(mode)) { const [p, ...m] = picked.split("/"); body.mode = "manual"; body.provider_id = p; body.model_id = m.join("/"); }
+    else if (mode === "manual") body.mode = "auto";  // Manual with Automatic picked: let routing choose
     if (mode === "agent") body.agent_id = $("#agent").value;
     if (mode === "council") body.council = $$("#council option").filter((o) => o.selected).map((o) => o.value);
     if (body.private) body.history = this.privateHistory || [];
@@ -248,7 +267,7 @@ export class Command {
     const used = h("button", { class: "chip", onclick: () => this.showContext(m.task_id) }, "What was used?");
     const replay = h("button", { class: "chip", onclick: () => this.replay(m.trace_id) }, "Replay trace");
     const save = h("button", { class: "chip", onclick: () => guard(() => api.post("/api/memories", { content: m.text.slice(0, 3900), kind: "semantic" }), "Saved to memory") }, "Save to memory");
-    const speak = h("button", { class: "chip", onclick: () => this.ctx.voice.speak(m.text, { taskId: m.task_id, traceId: m.trace_id }) }, "Speak");
+    const speak = h("button", { class: "chip", onclick: () => this.sayAloud(m) }, "Speak");
     mount(t.meta, ...chips, used, speak, save, replay);
     if (m.citations && m.citations.length) {
       t.el.append(h("div", { class: "cites" }, m.citations.map((c) => c.url ? h("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, `[${c.ref}] ${c.label}`)
@@ -256,7 +275,7 @@ export class Command {
     }
     if (m.extra && m.extra.compare) t.el.append(h("div", { class: "note" }, "Side-by-side results are in the Model lab."));
     if (t.private) (this.privateHistory ||= []).push({ role: "assistant", content: m.text });
-    if (this.S.settings["voice.auto_speak"] || this.ctx.voice.autoSpeak) this.ctx.voice.speak(m.text, { taskId: m.task_id, traceId: m.trace_id });
+    if (this.S.settings["voice.auto_speak"] || $("#read-aloud").checked) this.sayAloud(m);
     if (this.view && this.view.mode === "graph") this.flashGraph(m.task_id);
     this.renderPane("task");
   }

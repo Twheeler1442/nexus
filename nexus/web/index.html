@@ -79,6 +79,7 @@
           <label class="sel" id="agent-wrap" hidden><span>Agent</span><select id="agent"></select></label>
           <label class="sel" id="council-wrap" hidden><span>Members</span><select id="council" multiple size="1"></select></label>
           <label class="tog" title="Private: nothing from this message is stored or captured"><input type="checkbox" id="private"><span>Private</span></label>
+          <label class="tog" title="Read each answer aloud: the head speaks it"><input type="checkbox" id="read-aloud"><span>Read aloud</span></label>
           <label class="tog" title="Use your approved profile and memories as context"><input type="checkbox" id="use-memory" checked><span>Memory</span></label>
           <span class="spacer"></span>
           <span class="voice-state" id="voice-state" data-state="idle">Voice idle</span>
@@ -113,6 +114,7 @@
       <button data-tab="jobs">Jobs<b class="badge" id="jobs-badge"></b></button>
       <button data-tab="approvals">Approvals<b class="badge amber" id="appr-badge"></b></button>
       <button data-tab="budget">Budget</button>
+      <button data-tab="regions">Regions</button>
     </div>
     <div class="side-body" id="side-body">
       <div class="pane on" id="pane-task"></div>
@@ -121,6 +123,7 @@
       <div class="pane" id="pane-jobs"></div>
       <div class="pane" id="pane-approvals"></div>
       <div class="pane" id="pane-budget"></div>
+      <div class="pane" id="pane-regions"></div>
     </div>
   </aside>
   <div class="resizer" id="resize-left" data-side="left" aria-hidden="true"></div>

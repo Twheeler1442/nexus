@@ -54,6 +54,7 @@ NEXUS never types into or reads from the chat sites by itself. Their consumer te
 |---|---|---|
 | **Models** | OpenAI, Anthropic, Gemini, Perplexity, OpenRouter, DeepSeek, Mistral, xAI, Ollama and any OpenAI-compatible endpoint, streamed through one adapter interface (plain HTTP, no vendor SDKs) | A provider shows "connected" only after a real test answered. Rejected parameters are dropped once and recorded |
 | **Modes** | Instant, intelligent routing, manual, collaborative (plan, parallel subtasks, synthesis), council (independent answers, one critique round, synthesis that keeps disagreements), deep research, agent (plan, approval, steps), side-by-side compare | Every mode has a fixed call budget checked before any money is spent; no unbounded model-to-model loops |
+| **Your picks** | A model list beside the mode selector (Automatic, or any connected model), a primary and secondary for all requests or per kind, and the model each agent uses | Pinned models still pass the budget check; a failing primary falls back to the secondary, then by score |
 | **Routing** | Each request is classified (code, web, review, documents, planning, long context, general) and every usable model scored on capability, measured reliability, cost, measured latency, the role you gave each provider and your own benchmark scores | The full score table is stored with the decision and shown in the Model lab preview |
 | **Profile** | Characteristics, people, places, goals and projects in a normalized schema with sources, version history, sensitivity, local-only flags and per-provider permission rules; a review queue; a knowledge graph | Nothing said in chat becomes a fact until you confirm it. Sensitive topics are not captured unless you opt in. A contradiction never overwrites a confirmed fact |
 | **Privacy** | Each call gets a minimal context packet; local-only items never reach a remote model, sensitive ones need an allow rule; "What was used for this answer?" lists everything considered, sent or withheld, and why | Enforced in code before the request is built; tests inspect the outgoing HTTP body to prove it |
@@ -72,6 +73,10 @@ NEXUS never types into or reads from the chat sites by itself. Their consumer te
 | **Brain**: real cortical folds, cerebellum and brainstem extracted from the MNI ICBM 152 average-brain template, about 380,000 faces on capable machines (180,000 otherwise), engraved with contour lines of fold depth; deep structures segmented from the same template inside anatomical boxes. Regions light only when an event maps to them (planning in prefrontal, memory in hippocampus, language in temporal, data in parietal). | **Face**: Google's MediaPipe canonical face, opened at the eyes and mouth, subdivided to 7,000 vertices, with depth contours, morph targets for jaw, lips, smile, blinks and brows, and a projector base. ElevenLabs character timings (or browser word timings) drive the visemes. Expressions show interface state, not feelings. |
 | ![Neural observatory](docs/img/observatory.png) | ![What was used for this answer](docs/img/context.png) |
 | **Observatory**: a cluster per module and provider, trunks between modules that talk, dots in the event's category colour travelling in the observed direction, count growing with the log of the payload. Click any cluster for its events, tokens, latency and cost. | **Context**: everything NEXUS considered for an answer. Here a sensitive health item was withheld because no rule allows it; local-only items are withheld from every remote provider. |
+
+**Regions tab**: every brain region with the NEXUS work mapped to it, its activity now and what last lit it. Pick one to hold it lit and dim the rest (shown as a selection, never as activity). **Read aloud** speaks each answer and brings the head into view so its lips move with the words. **Brain solidity** in Appearance sets how see-through the brain is.
+
+![The Regions tab with the hippocampus selected on the brain](docs/img/regions.png)
 
 Modes: Face, Head (transparent head with the brain inside), Brain, Split, Observatory, Cooperation, Diagnostic (section view, labels), Exploded, Knowledge graph, Immersive.
 
@@ -105,7 +110,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The browser editions: [do
 
 ## Is it real?
 
-**75 tests**, all offline, plus a headless-Chrome run of the browser editions (boot, a chat, persistence across a reload, the claude.ai path with a stand-in for the page's Claude). Provider adapters are exercised against recorded wire formats (server-sent events with usage, thinking blocks, Gemini thought parts, Perplexity citations and reported cost, 401 and 429 errors, network failures), and the acceptance criteria from the specification are tests:
+**76 tests**, all offline, plus a headless-Chrome run of the browser editions (boot, a chat, persistence across a reload, the claude.ai path with a stand-in for the page's Claude). Provider adapters are exercised against recorded wire formats (server-sent events with usage, thinking blocks, Gemini thought parts, Perplexity citations and reported cost, 401 and 429 errors, network failures), and the acceptance criteria from the specification are tests:
 
 | Acceptance criterion | Test |
 |---|---|
@@ -134,7 +139,7 @@ nexus/web/          the interface: js/scene.js (view), brain.js, face.js, networ
 nexus/web/assets/   brain.bin (from MNI ICBM 152), face.bin (from MediaPipe), built by scripts/
 scripts/            build_web.py (browser editions), build_brain_mesh.py, build_face_mesh.py
 install.sh, .ps1    one-line installers with launchers
-tests/              75 tests, recorded provider wire formats in conftest.py
+tests/              76 tests, recorded provider wire formats in conftest.py
 docs/               ARCHITECTURE, WEB, DECISIONS, PRIVACY, DEMO, STATUS
 third_party/        source face models and licence texts
 ```

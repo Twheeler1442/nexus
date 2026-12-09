@@ -190,4 +190,22 @@ class Router:
             parts["est_usd"] = round(est, 5)
             out.append(Choice(m["provider_id"], m["model_id"], round(score, 4), {k: round(v, 3) if isinstance(v, float) else v for k, v in parts.items()}))
         out.sort(key=lambda c: -c.score)
+        return self.apply_pins(kind, out)
+
+    def pins(self, kind: str) -> dict:
+        """Your primary and secondary model for this kind of request; a kind's own choice beats the one for all requests."""
+        allp = self.db.setting("routing.pins", {}) or {}
+        merged = {**(allp.get("all") or {})}
+        merged.update({k: v for k, v in (allp.get(kind) or {}).items() if v})
+        return merged
+
+    def apply_pins(self, kind: str, out: list[Choice]) -> list[Choice]:
+        pins = self.pins(kind)
+        for slot in ("secondary", "primary"):  # primary last, so it ends up first
+            want = pins.get(slot)
+            hit = next((c for c in out if f"{c.provider_id}/{c.model_id}" == want), None)
+            if hit:
+                out.remove(hit)
+                out.insert(0, hit)
+                hit.parts["pinned"] = slot
         return out

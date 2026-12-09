@@ -53,6 +53,7 @@ SETTINGS_SCHEMA: dict[str, type | tuple] = {
     "budget.assumed_out_per_mtok": float,
     "routing.weights": dict,
     "routing.preferences": dict,
+    "routing.pins": dict,
     "council.max_models": int,
     "council.critique_rounds": int,
     "rag.chunk_chars": int,
@@ -299,6 +300,11 @@ class BackupIn(BaseModel):
 
 class ConfirmIn(BaseModel):
     confirm: str
+
+
+class AgentModelIn(BaseModel):
+    provider_id: str | None = None
+    model_id: str | None = None
 
 
 class RelayAnswerIn(BaseModel):
@@ -1232,6 +1238,16 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
         except Exception as e:
             err(e)
         return {"agent_id": aid}
+
+    @app.put("/api/agents/{aid}/model")
+    async def agent_model(aid: str, body: AgentModelIn):
+        """Assign the model an agent uses (or none: routed automatically)."""
+        if not nx.db.one("SELECT 1 FROM agents WHERE agent_id = ?", (aid,)):
+            err(KeyError("no such agent"), 404)
+        if body.provider_id and not any(u["provider_id"] == body.provider_id and u["model_id"] == body.model_id for u in nx.registry.usable()):
+            err(ValueError("that model is not connected"))
+        nx.db.x("UPDATE agents SET provider_id = ?, model_id = ?, updated_at = ? WHERE agent_id = ?", (body.provider_id or None, body.model_id or None, now(), aid))
+        return {"ok": True}
 
     @app.patch("/api/agents/{aid}")
     async def patch_agent(aid: str, body: AgentIn):
