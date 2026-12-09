@@ -42,6 +42,8 @@ Generated from `nexus/status.py` (the same list the Settings > Feature status ta
 | Interface | Regions tab: each region's work, live activity, and a held selection | implemented | Selection is labelled; it is not activity |
 | Interface | Read aloud: the head speaks each answer with lip sync | implemented | Browser voice or ElevenLabs |
 | Models | Model picker beside the mode, primary and secondary picks, a model per agent | implemented | Picks apply on top of the scores |
+| Profile | Save this: explicit save requests write to the memory table and propose facts | implemented | nexus/capture.py |
+| Profile | Learn about me: ask a connection what it knows, propose its facts | implemented | Only the question is sent |
 | Editions | Local: Python server, `nexus app` window, one-line installers for macOS, Linux and Windows | implemented | install.sh, install.ps1 |
 | Editions | Browser: the same backend in a Web Worker on WebAssembly (Pyodide), data in IndexedDB | implemented | scripts/build_web.py, nexus/browser.py |
 | Editions | claude.ai: Claude through the page, no API key, desktop install | implemented | Only Claude is reachable from inside claude.ai |

@@ -23,7 +23,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import __version__, ops
+from . import __version__, capture, ops
 from .app import Nexus
 from .config import api_token
 from .db import new_id, now
@@ -89,7 +89,7 @@ LIMITS = {
 
 # ------------------------------------------------------------------------------------------------------ bodies
 class ChatIn(BaseModel):
-    text: str = Field(min_length=1, max_length=60000)
+    text: str = Field(default="", max_length=60000)
     conversation_id: str | None = None
     mode: str = "auto"
     provider_id: str | None = None
@@ -451,9 +451,14 @@ def create_app(home: str | Path | None = None, host: str = "127.0.0.1", nexus: N
     # ----------------------------------------------------------------------------------------------- chat
     @app.post("/api/chat")
     async def chat(body: ChatIn):
+        text = body.text
+        if not text.strip():
+            if body.mode != "learn":
+                err(ValueError("type a message first"))
+            text = capture.LEARN_PROMPT  # Learn about me: the standard question, unless you wrote your own
         try:
             opts = Options(**body.model_dump(exclude={"text", "conversation_id"}))
-            return await nx.orchestrator.submit(body.text, opts, body.conversation_id)
+            return await nx.orchestrator.submit(text, opts, body.conversation_id)
         except ValueError as e:
             err(e)
 

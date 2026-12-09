@@ -26,6 +26,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import capture
 from .context import ContextBuilder, Memory, Packet
 from .db import Database, new_id, now
 from .events import EventBus
@@ -33,8 +34,7 @@ from .profile import Profile
 from .providers import ChatRequest, ChatResult, ProviderError, Registry
 from .routing import Budget, BudgetBlocked, Choice, Router, TaskBudget, classify
 
-MODES = ["instant", "auto", "manual", "collaborate", "council", "research", "agent", "compare"]
-REMEMBER = re.compile(r"^\s*(?:please\s+)?(?:remember|note|save)(?: that|:)\s+(?P<what>.{3,1000})$", re.I | re.S)
+MODES = ["instant", "auto", "manual", "collaborate", "council", "research", "agent", "compare", "learn"]
 
 
 @dataclass
@@ -65,6 +65,7 @@ class Run:
     agent: dict | None = None
     fixture: bool = False
     last_flow: float = 0.0
+    saved_note: str = ""  # what NEXUS saved from this message, told to the model so it does not claim it cannot
 
 
 class Orchestrator:
@@ -184,6 +185,8 @@ class Orchestrator:
                 result = await self.research_mode(run)
             elif mode == "council":
                 result = await self.council_mode(run)
+            elif mode == "learn":
+                result = await self.learn_mode(run)
             elif mode == "collaborate":
                 result = await self.collaborate_mode(run)
             elif mode == "compare":
@@ -208,15 +211,8 @@ class Orchestrator:
     def _capture(self, run: Run, msg_id: int | None) -> None:
         if run.opts.private or not run.opts.memory:
             return
-        m = REMEMBER.match(run.text)
-        if m:
-            mem = self.memory.add(
-                m.group("what"),
-                kind="semantic",
-                importance=0.8,
-                source={"source_type": "message", "message_id": msg_id, "locator": f"message #{msg_id}", "excerpt": run.text[:240]},
-            )
-            self.ev(run, "memory.store", "orchestrator", "memory", memory_id=mem["memory_id"], reason="you asked me to remember")
+        if run.opts.mode != "learn" and (capture.REMEMBER.match(run.text) or capture.SAVE.search(run.text)):
+            self._save_request(run, msg_id)
         t = time.perf_counter()
         props = self.profile.capture(run.text, message_id=msg_id)
         if props:
@@ -230,6 +226,60 @@ class Orchestrator:
                 confirmed=sum(p.get("status") == "confirmed" for p in props),
                 types=[p["type"] for p in props],
             )
+
+    def _save_request(self, run: Run, msg_id: int | None) -> None:
+        """You asked NEXUS to save something: write it to the memory table now and propose its facts for review."""
+        content = capture.directive_removed(run.text)
+        parts = capture.items(content)
+        if not parts:
+            return
+        src = {"source_type": "message", "message_id": msg_id, "locator": f"message #{msg_id}", "excerpt": run.text[:240]}
+        saved = [self.memory.add(x, kind="semantic", importance=0.75, source=src)["memory_id"] for x in parts]
+        proposed = 0
+        for cat, key, value in capture.facts(parts):
+            try:
+                a = self.profile.add_attribute(cat, key, value, status="proposed", origin="user_stated", source=src, actor="system")
+                proposed += a.get("status") == "proposed"
+            except (ValueError, KeyError):
+                continue
+        self.ev(run, "memory.store", "orchestrator", "memory", items=len(saved), proposed=proposed, reason="you asked me to save this")
+        plural = "s" if len(saved) != 1 else ""
+        review = f" and proposed {proposed} profile fact{'s' if proposed != 1 else ''} for the user to confirm in Profile, Review" if proposed else ""
+        run.saved_note = (
+            f"NEXUS has just written {len(saved)} item{plural} from this message to the user's memory database (Memory and docs){review}. "
+            "Confirm that briefly, mention anything that looks wrong or worth correcting, and do not say you cannot save or remember: NEXUS stores it."
+        )
+
+    async def learn_mode(self, run: Run) -> dict:
+        """Ask a connected chatbot what it knows about you. Nothing about you is sent: only the question. Its reply
+        becomes proposed facts for your review, each with the line it came from."""
+        o = run.opts
+        if o.provider_id and o.model_id:
+            choice: Choice | tuple[str, str] = (o.provider_id, o.model_id)
+        else:
+            ranked = self._route(run, "general", ["learn about me"], "profile.learn")
+            choice = ranked[0]
+        pid = choice[0] if isinstance(choice, tuple) else choice.provider_id
+        label = self.db.val("SELECT label FROM providers WHERE provider_id = ?", (pid,)) or pid
+        question = run.text.strip() or capture.LEARN_PROMPT
+        res = await self.call(run, choice, [{"role": "user", "content": question}], Packet("", [], [], [], False), "profile.learn")
+        src = {"source_type": "import", "locator": f"{label}, Learn about me", "excerpt": ""}
+        lines = [x for x in res.text.splitlines() if x.strip()]
+        found = 0
+        for cat, key, value in capture.facts(lines):
+            try:
+                a = self.profile.add_attribute(cat, key, value, status="proposed", origin="imported", source={**src, "excerpt": f"{key}: {value}"[:240]}, actor="system")
+                found += a.get("status") == "proposed"
+            except (ValueError, KeyError):
+                continue
+        self.ev(run, "profile.capture", "orchestrator", "profile", proposed=found, from_provider=pid, types=["import"])
+        note = (
+            f"\n\n---\nNEXUS: {found} fact{'s' if found != 1 else ''} from this reply {'are' if found != 1 else 'is'} waiting in Profile, Review. "
+            "Confirm the ones that are right; nothing is used until you do."
+            if found
+            else "\n\n---\nNEXUS: no facts in the 'category | key | value' form were found in this reply, so nothing was proposed."
+        )
+        return {"text": res.text + note, "provider_id": pid, "model_id": res.model, "extra": {"proposed": found}}
 
     async def _finish(self, run: Run, result: dict, t0: float) -> None:
         text = result["text"]
@@ -284,6 +334,8 @@ class Orchestrator:
     # ------------------------------------------------------------------------------------------------ model calls
     def packet(self, run: Run, provider_id: str, query: str, purpose: str, extra: str = "", memory: bool | None = None) -> Packet:
         t = time.perf_counter()
+        if getattr(run, "saved_note", "") and purpose in ("answer", "synthesis", "council.synthesis", "subtask"):
+            extra = (extra + "\n\n" + run.saved_note).strip()
         mem_on = run.opts.memory and bool(self.db.setting("memory.enabled")) if memory is None else memory
         pk = self.ctx.build(
             query, provider_id, purpose, memory_enabled=mem_on, exclude_ids=set(run.opts.exclude_ids), agent=run.agent, doc_ids=run.opts.doc_ids, extra_instructions=extra

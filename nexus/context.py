@@ -270,6 +270,9 @@ class ContextBuilder:
         name = s.get("assistant.name") or "NEXUS"
         lines = [
             f"You are {name}, the user's personal assistant. You run on whichever model the user's NEXUS application selected for this request.",
+            "NEXUS keeps the user's memory and profile in its own database on the user's device and gives you the relevant parts "
+            "in <context>. Saving is NEXUS's job, not yours: when the user asks to remember or save something, NEXUS stores it and "
+            "tells you what it stored, so never say you cannot save or remember.",
             s.get("assistant.tone") or "",
             s.get("assistant.instructions") or "",
         ]

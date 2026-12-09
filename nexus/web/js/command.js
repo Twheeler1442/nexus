@@ -4,8 +4,9 @@ import { api } from "./api.js";
 import { CATEGORY_LABEL, COLORS, REGION_LABEL, category, moduleLabel } from "./palette.js";
 import { $, $$, clear, dot, fmt, guard, h, mount, sheet, toast } from "./ui.js";
 
-const MODE_LABEL = { instant: "Instant", auto: "Intelligent routing", manual: "Manual", collaborate: "Collaborative", council: "Council", research: "Deep research", agent: "Agent" };
+const MODE_LABEL = { instant: "Instant", auto: "Intelligent routing", manual: "Manual", collaborate: "Collaborative", council: "Council", research: "Deep research", agent: "Agent", learn: "Learn about me" };
 const MODE_HINT = {
+  learn: "Ask the connection you pick what it knows about you. Only the question is sent; its answer becomes facts for you to confirm in Profile, Review. Your chat subscriptions with memory know you best. Leave the box empty for the standard question.",
   instant: "One fast, low-cost model answers directly.", auto: "NEXUS picks the best connected model for this request.", manual: "You pick the model.",
   collaborate: "A planner splits the work across models; a synthesizer combines it (up to 6 calls).",
   council: "Two or three models answer independently, critique each other once, then one synthesis keeps the disagreements (up to 7 calls).",
@@ -85,7 +86,8 @@ export class Command {
     council.size = Math.min(3, Math.max(1, provs.length));
     const sync = () => {
       const m = sel.value;
-      $("#model-wrap").hidden = !["auto", "instant", "manual"].includes(m);
+      $("#model-wrap").hidden = !["auto", "instant", "manual", "learn"].includes(m);
+      $("#msg").placeholder = m === "learn" ? "Optional: your own question. Empty sends the standard one (what do you know about me?)" : "Ask, plan, research or tell NEXUS something to remember";
       $("#agent-wrap").hidden = m !== "agent";
       $("#council-wrap").hidden = m !== "council";
       sel.title = MODE_HINT[m];
@@ -128,18 +130,18 @@ export class Command {
   async send(textOverride) {
     const ta = $("#msg");
     const text = (textOverride ?? ta.value).trim();
-    if (!text) return;
     const mode = $("#mode").value;
+    if (!text && mode !== "learn") return;
     const body = { text, mode, conversation_id: this.conv, private: $("#private").checked, memory: $("#use-memory").checked,
       exclude_ids: [...this.exclusions], doc_ids: this.attachments.map((d) => d.document_id) };
     const picked = $("#model").value;
-    if (picked && ["auto", "instant", "manual"].includes(mode)) { const [p, ...m] = picked.split("/"); body.mode = "manual"; body.provider_id = p; body.model_id = m.join("/"); }
+    if (picked && ["auto", "instant", "manual", "learn"].includes(mode)) { const [p, ...m] = picked.split("/"); body.mode = mode === "learn" ? "learn" : "manual"; body.provider_id = p; body.model_id = m.join("/"); }
     else if (mode === "manual") body.mode = "auto";  // Manual with Automatic picked: let routing choose
     if (mode === "agent") body.agent_id = $("#agent").value;
     if (mode === "council") body.council = $$("#council option").filter((o) => o.selected).map((o) => o.value);
     if (body.private) body.history = this.privateHistory || [];
     ta.value = ""; ta.style.height = "auto";
-    this.addUser(text, body);
+    this.addUser(text || "Learn about me: what do you know about me?", body);
     try {
       const r = await api.post("/api/chat", body);
       if (r.conversation_id) { this.conv = r.conversation_id; if (!this.convTitle) { this.convTitle = text.slice(0, 60); $("#conv-title").textContent = this.convTitle; } }

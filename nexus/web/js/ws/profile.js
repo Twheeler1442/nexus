@@ -286,7 +286,20 @@ async function capture(body) {
   const grantee = select([["*", "Every provider"], ...providers.map((p) => [p.provider_id, p.label])], "*");
   const effect = select([["allow", "Allow"], ["deny", "Deny"]], "allow");
   const cat = select(cats.map((c) => [c.category_id, c.name]), "health");
-  mount(body,
+  // Learn about me: ask a connection what it knows; its reply becomes proposed facts
+  const usable = ctx.S.usable || [];
+  const label = (u) => { const p = providers.find((x) => x.provider_id === u.provider_id); return `${p ? p.label : u.provider_id} · ${u.model_id}`; };
+  const conn = select(usable.map((u) => [`${u.provider_id}/${u.model_id}`, label(u)]), (usable.find((u) => u.kind === "relay") || usable[0] || {}).provider_id ? `${(usable.find((u) => u.kind === "relay") || usable[0]).provider_id}/${(usable.find((u) => u.kind === "relay") || usable[0]).model_id}` : "");
+  const ask = h("textarea", { class: "in", rows: 3, placeholder: "Optional: your own question. Empty sends the standard one, which asks for one fact per line." });
+  const learn = h("div", { class: "card" }, h("h3", {}, "Learn about me from a connection"),
+    h("p", {}, "Ask a chatbot what it already knows about you, and NEXUS turns its answer into facts for you to confirm in Review. Your chat subscriptions (ChatGPT, Claude, Gemini with memory) know you best; an API model only knows what you send it. Only the question is sent, nothing from your profile."),
+    usable.length ? h("div", { class: "form" }, h("label", { class: "f" }, "Connection", conn), h("label", { class: "f" }, "Question", ask)) : h("p", { class: "note" }, "Connect a model or enable a chat subscription in the Model lab first."),
+    usable.length ? h("button", { class: "btn primary", onclick: async () => {
+      const [pid, ...mid] = conn.value.split("/");
+      const r = await guard(() => api().post("/api/chat", { text: ask.value, mode: "learn", provider_id: pid, model_id: mid.join("/") }), "Asked: follow it in the Command view");
+      if (r) ctx.show("command");
+    } }, "Ask what it knows about me") : null);
+  mount(body, learn,
     h("div", { class: "card" }, h("h3", {}, "Capture"),
       h("div", { class: "form" }, field("From your messages", mode), h("label", { class: "tog" }, sensitive, "Capture sensitive topics (health, money, legal, beliefs); they stay local-only"),
         h("label", { class: "tog" }, memory, "Use profile and memory as context (memory-off mode when unchecked)"), field("Never capture or send these topics", topics),

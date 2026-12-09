@@ -46,6 +46,10 @@ Every model can be reached three ways, and you can mix them in one council:
 
 ![A request waiting on the user's ChatGPT chat: copy the prepared message, paste the reply back](docs/img/relay.png)
 
+**Learn about me.** Pick the mode (or Profile, Capture) and a connection, and NEXUS asks it what it knows about you, one fact per line. Only the question leaves; the reply becomes proposed facts in Profile, Review, each with the line it came from. Your chat subscriptions with memory know you best.
+
+**Save this.** "Add all of this to memory", "remember that ...", "save this to my profile": NEXUS writes each line to the memory table at once, proposes any "Key: value" lines as profile facts for review, and tells the model what it saved so it confirms instead of claiming it cannot remember.
+
 NEXUS never types into or reads from the chat sites by itself. Their consumer terms rule out scripted use, accounts that do it get flagged, and the scripts break whenever a site changes, so the copy and the paste stay yours. Automatic routing uses a chat subscription only when nothing else is connected; pick one in Manual or Council mode, and in a council a member that answers by itself writes the synthesis.
 
 ## What it does
@@ -110,7 +114,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The browser editions: [do
 
 ## Is it real?
 
-**76 tests**, all offline, plus a headless-Chrome run of the browser editions (boot, a chat, persistence across a reload, the claude.ai path with a stand-in for the page's Claude). Provider adapters are exercised against recorded wire formats (server-sent events with usage, thinking blocks, Gemini thought parts, Perplexity citations and reported cost, 401 and 429 errors, network failures), and the acceptance criteria from the specification are tests:
+**79 tests**, all offline, plus a headless-Chrome run of the browser editions (boot, a chat, persistence across a reload, the claude.ai path with a stand-in for the page's Claude). Provider adapters are exercised against recorded wire formats (server-sent events with usage, thinking blocks, Gemini thought parts, Perplexity citations and reported cost, 401 and 429 errors, network failures), and the acceptance criteria from the specification are tests:
 
 | Acceptance criterion | Test |
 |---|---|
@@ -139,7 +143,7 @@ nexus/web/          the interface: js/scene.js (view), brain.js, face.js, networ
 nexus/web/assets/   brain.bin (from MNI ICBM 152), face.bin (from MediaPipe), built by scripts/
 scripts/            build_web.py (browser editions), build_brain_mesh.py, build_face_mesh.py
 install.sh, .ps1    one-line installers with launchers
-tests/              76 tests, recorded provider wire formats in conftest.py
+tests/              79 tests, recorded provider wire formats in conftest.py
 docs/               ARCHITECTURE, WEB, DECISIONS, PRIVACY, DEMO, STATUS
 third_party/        source face models and licence texts
 ```
